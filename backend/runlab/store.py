@@ -42,9 +42,10 @@ def today():
 
 
 @contextmanager
-def connection():
-    DB.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB, timeout=15)
+def connection(path=None):
+    database = path if path is not None else DB
+    database.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(database, timeout=15)
     conn.row_factory = sqlite3.Row
     try:
         with conn:
@@ -87,6 +88,22 @@ def setting(conn, key):
 def set_setting(conn, key, value):
     conn.execute("INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                  (key, value))
+
+def bump_records_revision(conn):
+    conn.execute(
+        """INSERT INTO settings (key, value) VALUES ('records_revision', '1')
+           ON CONFLICT(key) DO UPDATE SET value=CAST(settings.value AS INTEGER)+1"""
+    )
+
+
+def record_runs(conn, surface):
+    for row in conn.execute(
+        """SELECT id, started, name, surface, distance, seconds, bests, race
+           FROM runs WHERE (? IS NULL OR surface=?)""", (surface, surface),
+    ):
+        run = dict(row)
+        run["bests"] = json.loads(run["bests"])
+        yield run
 
 
 def upsert(conn, batch):
@@ -143,6 +160,8 @@ def upsert(conn, batch):
                 tuple(values.values()),
             )
             added += 1
+    if added or updated:
+        bump_records_revision(conn)
     return {"added": added, "updated": updated, "unchanged": unchanged}
 
 

@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { version } from '../package.json'
 import {
   ArrowDownToLine, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, CircleCheck, Cloud, FileUp, Flag,
-  FlaskConical, Footprints, HardDrive, RefreshCw, Search, Trophy, Wind, X,
+  FlaskConical, Footprints, HardDrive, RefreshCw, Search, Wind, X,
 } from 'lucide-react'
 import { Empty, Notice, RunLine } from './Dashboard'
 import { api, day, formatVo2, num, pace, surfaces, time, vo2Unit, type Changed, type Run, type ServerStatus, type Surface } from './types'
@@ -115,62 +116,20 @@ export function CalendarView({ example, initial, revision, open }: {
   </section></div>
 }
 
-export function Races({ example, revision, open }: { example: boolean; revision: number; open: (id: number) => void }) {
-  const [runs, setRuns] = useState<Run[]>([])
-  const [error, setError] = useState('')
-  useEffect(() => {
-    let active = true
-    const load = async () => {
-      const first = await api<{ runs: Run[]; total: number }>(`/activities?tag=race&example=${example}&limit=500`)
-      const pages = [first.runs]
-      for (let offset = 500; active && offset < first.total; offset += 500) {
-        pages.push((await api<{ runs: Run[] }>(`/activities?tag=race&example=${example}&limit=500&offset=${offset}`)).runs)
-      }
-      if (active) setRuns(pages.flat())
-    }
-    load().catch(error => { if (active) setError(error.message) })
-    return () => { active = false }
-  }, [example, revision])
-  const competitions = new Map<string, { title: string; runs: Run[] }>()
-  for (const run of runs) {
-    const title = run.competition || run.name
-    const key = title.toLocaleLowerCase('es')
-    const entry = competitions.get(key) || { title, runs: [] }
-    entry.runs.push(run)
-    competitions.set(key, entry)
-  }
-  return <div className="stack">
-    {error && <Notice message={error} error />}
-    {!runs.length && !error && <section className="card detail-card"><Empty icon={<Trophy size={22} />} title="Sin competiciones"
-      note="Marca una actividad como cursa y usa el mismo nombre de competición en sus distintas ediciones." /></section>}
-    {[...competitions.values()].map(item => <section key={item.title} className="card detail-card">
-      <div className="panel-heading"><div><h2>{item.title}</h2><p>{item.runs.length} {item.runs.length === 1 ? 'edición' : 'ediciones'}</p></div><Trophy size={17} /></div>
-      <div className="table-scroll"><table><thead><tr><th>Fecha</th><th>Distancia</th><th>Tiempo</th><th>Ritmo</th><th>Variación</th></tr></thead>
-        <tbody>{item.runs.map((run, i) => {
-          const previous = item.runs[i + 1]
-          const comparable = previous && Math.abs(run.distance - previous.distance) <= previous.distance * 0.02
-          return <tr key={run.id}><td><button className="text-button" onClick={() => open(run.id)}>
-            {day(run.started, { day: 'numeric', month: 'short', year: 'numeric' })}</button></td>
-            <td>{num(run.distance / 1000, 2)} km</td><td>{time(run.seconds)}</td>
-            <td>{pace(run.distance ? run.seconds * 1000 / run.distance : null)} min/km</td>
-            <td>{comparable ? `${run.seconds >= previous.seconds ? '+' : '−'}${time(Math.abs(run.seconds - previous.seconds))}` : '—'}</td></tr>
-        })}</tbody></table></div>
-    </section>)}
-  </div>
-}
-
-export function RunDetail({ id, example, dark, close, refresh }: {
-  id: number; example: boolean; dark: boolean; close: () => void; refresh: () => void
+export function RunDetail({ id, example, dark, close, refresh, markRace = false }: {
+  id: number; example: boolean; dark: boolean; close: () => void; refresh: () => void; markRace?: boolean
 }) {
   const [run, setRun] = useState<Run>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
-    api<Run>(`/activities/${id}?example=${example}`).then(result => { if (active) setRun(result) })
+    api<Run>(`/activities/${id}?example=${example}`).then(result => {
+      if (active) setRun(markRace && !example ? { ...result, race: true } : result)
+    })
       .catch(error => { if (active) setError(error.message) })
     return () => { active = false }
-  }, [id, example])
+  }, [id, example, markRace])
   async function save(event: FormEvent) {
     event.preventDefault()
     if (!run) return
@@ -189,7 +148,8 @@ export function RunDetail({ id, example, dark, close, refresh }: {
     setBusy(true)
     setError('')
     try {
-      setRun(await api<Run>(`/activities/${id}/laps`, { method: 'POST' }))
+      const { laps } = await api<Run>(`/activities/${id}/laps`, { method: 'POST' })
+      setRun(current => current && { ...current, laps })
     } catch (error) {
       setError((error as Error).message)
     } finally { setBusy(false) }
@@ -279,6 +239,8 @@ export function SettingsView({ status, example, toggleExample, refresh, goDesk, 
   const dateTime = new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeStyle: 'short' })
   const checkedAt = status.garmin_verified && dateTime.format(new Date(status.garmin_verified))
   const syncedAt = status.last_sync && dateTime.format(new Date(status.last_sync))
+  const garminError = (error: unknown) =>
+    `${(error as Error).message}${syncedAt ? ` Última sincronización correcta el ${syncedAt}.` : ''}`
   async function mutate(kind: 'sync' | 'import', files?: FileList, full = false) {
     if (kind === 'import' && !files?.length) return
     setBusy(kind)
@@ -296,7 +258,7 @@ export function SettingsView({ status, example, toggleExample, refresh, goDesk, 
       setNotice({ text: `${result.added} nuevas · ${result.updated} actualizadas · ${result.unchanged} sin cambios · ${result.skipped} omitidas`, error: false })
       refresh()
     } catch (error) {
-      setNotice({ text: (error as Error).message, error: true })
+      setNotice({ text: kind === 'sync' ? garminError(error) : (error as Error).message, error: true })
     } finally {
       setBusy('')
       if (upload.current) upload.current.value = ''
@@ -314,7 +276,7 @@ export function SettingsView({ status, example, toggleExample, refresh, goDesk, 
       refresh()
       await mutate('sync')
     } catch (error) {
-      setNotice({ text: (error as Error).message, error: true })
+      setNotice({ text: garminError(error), error: true })
       setBusy('')
     }
   }
@@ -326,7 +288,7 @@ export function SettingsView({ status, example, toggleExample, refresh, goDesk, 
       setNotice({ text: 'Conexión comprobada. RunLab tiene acceso a las carreras de Garmin Connect.', error: false })
       refresh()
     } catch (error) {
-      setNotice({ text: (error as Error).message, error: true })
+      setNotice({ text: garminError(error), error: true })
     } finally { setBusy('') }
   }
   return <div className="stack settings">
@@ -381,5 +343,6 @@ export function SettingsView({ status, example, toggleExample, refresh, goDesk, 
       <div><h2>Demostración</h2><p>{example ? 'Estás viendo carreras ficticias.' : 'Explora el escritorio con carreras ficticias.'}</p></div>
       <button className="btn" onClick={() => { toggleExample(); goDesk() }}>{example ? 'Volver a mis datos' : 'Ver demostración'}</button>
     </section>
+    <p className="settings-version">RunLab · Versión {version}</p>
   </div>
 }

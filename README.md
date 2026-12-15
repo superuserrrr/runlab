@@ -4,6 +4,21 @@
 
 Escritorio privado y autogestionado para analizar el histórico de running. React, TypeScript y Apache ECharts en la interfaz. FastAPI y SQLite en el servidor. La aplicación se sirve desde un único contenedor y sus recursos se incluyen en la imagen.
 
+## Capturas
+
+En **Competiciones**, RunLab agrupa las ediciones de una misma cursa. Puedes buscar por nombre, filtrar por distancia, superficie y año, y exportar el resultado a CSV. Las capturas muestran los datos de demostración incluidos con la aplicación.
+
+![Competiciones agrupadas y filtradas por distancia](docs/capturas/competiciones.png)
+
+<details>
+<summary>Ver Comparativas y VO₂ máx.</summary>
+
+![Comparativas anuales con barras de distancia y gráfico de evolución](docs/capturas/comparativas.png)
+
+![Evolución del VO₂ máx. con mediana y media móvil](docs/capturas/vo2-max.png)
+
+</details>
+
 ## Garmin Connect
 
 RunLab consulta la [API personal oficial](https://developer.garmin.com/gc-developer-program/personal/personal-api/) con el filtro de actividades `running`. Guarda los campos necesarios para el análisis de carrera. La respuesta original de Garmin se procesa en memoria. La API puede ofrecer campos adicionales en sus respuestas, como métricas de salud, que RunLab descarta.
@@ -15,7 +30,7 @@ RunLab consulta la [API personal oficial](https://developer.garmin.com/gc-develo
 
 **Comprobar conexión** comprueba que la clave sigue activa y que Garmin permite consultar carreras. Muestra la fecha de la última comprobación correcta sin incorporar ninguna actividad. La comunicación entre RunLab y Garmin usa HTTPS.
 
-En **VO₂ máx.** puedes consultar la evolución de las estimaciones que Garmin incluye en las actividades de carrera, expresadas en mL·kg⁻¹·min⁻¹. La gráfica, la media y el cambio del periodo se calculan con las estimaciones disponibles. Si ya tenías actividades sincronizadas, usa **Revisar histórico** para recuperar las estimaciones que Garmin devuelva para esas carreras.
+En **VO₂ máx.** puedes consultar la evolución de las estimaciones que Garmin incluye en las actividades de carrera, expresadas en mL·kg⁻¹·min⁻¹. La vista muestra la mediana del periodo y una pendiente de regresión lineal por 30 días cuando hay al menos tres estimaciones en fechas distintas. La media móvil de tres estimaciones es opcional, y el detalle y el historial muestran los valores registrados por Garmin. Si ya tenías actividades sincronizadas, usa **Revisar histórico** para recuperar las estimaciones que Garmin devuelva para esas carreras.
 
 La clave introducida en la aplicación se guarda en el volumen con permisos `0600`. La copia SQLite descargable contiene el historial, las etiquetas y los objetivos. Tras restaurarla puedes volver a conectar Garmin. También puedes administrar la clave mediante `GARMIN_PERSONAL_API_KEY` en `.env` o mediante `GARMIN_PERSONAL_API_KEY_FILE` desde un montaje de solo lectura configurable en Compose. La [documentación Swagger](https://developer.garmin.com/gc-developer-program/personal/swagger-docs/) describe el filtrado, la paginación y la descarga de archivos.
 
@@ -38,14 +53,20 @@ La sincronización es manual por defecto. Configura `RUNLAB_SYNC_MINUTES=360` pa
 
 ## Synology DS224+
 
-Instala **Container Manager** y copia el proyecto a un directorio dedicado del NAS. Configura `.env` con la IP del Synology y un puerto libre, y crea el proyecto desde `compose.yml`. También puedes construir previamente la imagen para `linux/amd64`, cargarla en el NAS y arrancar Compose con `--no-build`.
+El ZIP de actualización incluye una imagen `linux/amd64` para **Container Manager** y la guía `ACTUALIZAR.md`. [Versiones de RunLab](https://github.com/superuserrrr/runlab/releases)
+
+1. Descarga una copia desde **Configuración → Copia de seguridad**.
+2. Importa el `.tar` del ZIP desde **Container Manager → Imagen** y selecciona su etiqueta en el campo `image:` del YAML de tu proyecto.
+3. Vuelve a desplegar conservando el nombre del proyecto y el volumen `runlab-data`. La versión instalada aparece al pie de **Configuración**.
+
+Para construir la imagen en otro equipo y cargarla en el NAS, usa estos comandos.
 
 ```sh
-docker buildx build --platform linux/amd64 --load -t runlab:0.1.0 .
-docker save runlab:0.1.0 -o runlab-amd64.tar
+docker buildx build --platform linux/amd64 --load -t runlab:0.2.0 .
+docker save runlab:0.2.0 -o runlab-0.2.0-amd64.tar
 ```
 
-El volumen `runlab-data` conserva la base SQLite y la clave local entre actualizaciones. Para actualizar, conserva el proyecto y su volumen y ejecuta de nuevo `docker compose up -d --build`. Container Manager en el NAS y OrbStack en Mac usan el mismo Compose.
+El volumen `runlab-data` conserva la base SQLite y la clave local entre actualizaciones. Para una instalación desde el código fuente, usa el `compose.yml` del repositorio y sigue los pasos de Docker Compose anteriores.
 
 ## Copias de seguridad
 
@@ -61,6 +82,8 @@ Para restaurar, conserva primero una copia actual. Con el servicio detenido, res
 
 ## Desarrollo
 
+El desarrollo requiere Python 3.12 o posterior y Node.js 20.19 o 22.12 como mínimo en sus respectivas ramas.
+
 ```sh
 python3 -m venv .venv
 .venv/bin/pip install -r backend/requirements.txt
@@ -69,6 +92,10 @@ PYTHONPATH=backend .venv/bin/uvicorn runlab.main:app --port 8002 --reload
 
 En otra terminal, ejecuta `npm --prefix frontend ci` y `npm --prefix frontend run dev`. Vite sirve RunLab en el puerto 3000 con proxy a FastAPI. Para verificar la compilación, ejecuta `npm --prefix frontend run build`.
 
+Las pruebas de backend se ejecutan con `PYTHONPATH=backend .venv/bin/python -m unittest discover -s backend/tests`. Para probar la interfaz, compila el frontend y ejecuta `npm --prefix frontend run test:ui`. Las pruebas crean su propia base de datos. Utilizan Chromium del sistema cuando está disponible en `/usr/bin/chromium`. Puedes indicar otra ruta en `CHROMIUM_PATH` o instalar el navegador de Playwright desde `frontend/` con `npx playwright-core install chromium`.
+
 El escritorio comienza vacío y ofrece una vista de demostración identificada como **Datos de ejemplo**. Esos datos se generan en memoria y su exportación también queda identificada. La vista previa de desarrollo puede abrir directamente la demostración con `RUNLAB_PREVIEW_DEMO=1`.
 
-La comparación anual acumulada alinea los periodos por día y mes, con ajuste al último día de febrero cuando corresponde. El ritmo agregado se calcula a partir del tiempo y la distancia totales. Los récords emplean parciales rápidos de Garmin o el tiempo completo de una actividad cuya distancia coincide con la marca dentro de un margen del 0,2 %. En competiciones se calcula la variación de tiempo cuando las distancias de las dos ediciones difieren hasta un 2 %.
+El año en curso se compara hasta el mismo día y mes del año de referencia, con ajuste al último día de febrero cuando corresponde. Si falta la semana ISO 53, RunLab indica que compara la semana de lunes a domingo más cercana a la misma fecha. Cuando el periodo más largo supera al corto en más de un 10 %, las tarjetas comparan distancia, carreras y desnivel por semana y muestran también los totales. El ritmo agregado se calcula con el tiempo y la distancia totales.
+
+Para récords de una actividad completa, la tolerancia de distancia es del 1 % en actividades marcadas como competición y del 0,2 % en entrenamientos que alcanzaron la distancia. Los parciales de Garmin ya corresponden a una distancia concreta. Al comparar dos ediciones de una competición, la tolerancia es del 2 % respecto a la edición anterior.

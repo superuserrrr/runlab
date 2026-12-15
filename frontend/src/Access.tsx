@@ -54,7 +54,7 @@ export function AccessGate({ dark, children }: { dark: boolean; children: (logou
 
   return <main className="access-page">
     <section className="card access-card">
-      <div className="brand"><img src="/runlab.svg" alt="" width="38" height="38" /><span>run<span>lab</span></span></div>
+      <div className="brand"><img src="/runlab.svg" alt="" width="38" height="38" /><span>runlab</span></div>
       <h1>Tu espacio de carrera</h1>
       {session ? <form className="stack" onSubmit={login}>
         <label>Contraseña<input type="password" autoComplete="current-password" required autoFocus

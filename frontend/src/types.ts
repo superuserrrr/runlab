@@ -62,9 +62,21 @@ export interface Comparison {
   compare_end: string
   primary: Point[]
   secondary: Point[]
-  total: Totals
-  previous: Totals
+  total: PeriodTotals
+  previous: PeriodTotals
+  same_date: boolean
+  week_aligned: boolean
 }
+
+interface PeriodTotals extends Totals {
+  days: number
+  km_per_week: number
+  count_per_week: number
+  elevation_per_week: number | null
+}
+
+export const usesWeeklyRate = (data: Comparison) =>
+  Math.max(data.total.days, data.previous.days) > Math.min(data.total.days, data.previous.days) * 1.1
 
 export interface YearlyDistance {
   year: number
@@ -107,6 +119,7 @@ export interface ServerStatus {
   garmin_managed: boolean
   garmin_verified: string | null
   preview_demo: boolean
+  competition_distance_tolerance: number
 }
 
 export interface Changed {
@@ -169,6 +182,7 @@ export const day = (value: string, options: Intl.DateTimeFormatOptions = { day: 
 export function query(filters: Filters, example: boolean) {
   const params = new URLSearchParams({ example: String(example) })
   for (const [key, value] of Object.entries(filters)) {
+    if (key === 'anchor' && filters.mode === 'year') continue
     if (value && (filters.mode === 'custom' || !['start', 'end', 'compare_start', 'compare_end'].includes(key))) {
       params.set(key, String(value))
     }

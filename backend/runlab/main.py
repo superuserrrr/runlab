@@ -8,6 +8,7 @@ import tempfile
 import zipfile
 from contextlib import asynccontextmanager, suppress
 from datetime import date, datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 from threading import Lock
 from typing import Annotated, Literal
@@ -117,7 +118,7 @@ def status():
         garmin_verified = store.setting(conn, "garmin_verified")
     return {"today": store.today(), "count": count, "last_sync": last_sync, "last_import": last_import,
             "garmin": bool(garmin.key()), "garmin_managed": garmin.managed_key(), "garmin_verified": garmin_verified,
-            "preview_demo": PREVIEW_DEMO}
+            "preview_demo": PREVIEW_DEMO, "competition_distance_tolerance": analytics.COMPETITION_COMPARISON_TOLERANCE}
 
 
 class ComparisonQuery(BaseModel):
@@ -166,16 +167,36 @@ def yearly_distance(example: bool = False, cutoff: date | None = None,
 
 @app.get("/api/records")
 def record_progressions(example: bool = False, surface: Surface | None = None):
-    return analytics.record_progressions(
-        run for run in source(example) if not surface or run["surface"] == surface
-    )
+    if example:
+        return demo_record_progressions(surface)
+    with store.connection() as conn:
+        return activity_records(conn, surface)
+
+
+@lru_cache(maxsize=5)
+def demo_record_progressions(surface):
+    return analytics.record_progressions(run for run in demo.runs() if not surface or run["surface"] == surface)
+
+
+@lru_cache(maxsize=16)
+def cached_activity_records(database, identity, revision, surface):
+    # File identity and revision make database replacements and writes cache misses.
+    with store.connection(database) as conn:
+        return analytics.record_progressions(store.record_runs(conn, surface))
+
+
+def activity_records(conn, surface=None):
+    info = store.DB.stat()
+    revision = store.setting(conn, "records_revision")
+    return cached_activity_records(store.DB, (info.st_dev, info.st_ino), revision, surface)
 
 
 @app.get("/api/vo2-max")
 def vo2_history(example: bool = False):
     fields = ("id", "started", "name", "surface", "vo2_max")
     if example:
-        return [{field: run[field] for field in fields} for run in reversed(demo.runs()) if run.get("vo2_max")]
+        estimates = sorted((run for run in demo.runs() if run.get("vo2_max")), key=lambda run: (run["started"], run["id"]))
+        return [{field: run[field] for field in fields} for run in estimates]
     with store.connection() as conn:
         return [dict(row) for row in conn.execute(
             "SELECT id, started, name, surface, vo2_max FROM runs WHERE vo2_max IS NOT NULL ORDER BY started, id"
@@ -183,21 +204,38 @@ def vo2_history(example: bool = False):
 
 
 @app.get("/api/overview")
-def overview(year: Annotated[int | None, Query(ge=1902, le=9997)] = None, example: bool = False):
-    data = source(example)
+def overview(year: Annotated[int | None, Query(ge=1902, le=9997)] = None, example: bool = False,
+             include_records: bool = True):
     year = year or (demo.YEAR if example else store.today().year)
-    yearly = [run for run in data if run["started"].startswith(str(year))]
-    with store.connection() as conn:
-        goal = conn.execute("SELECT km FROM goals WHERE year=?", (year,)).fetchone()
+    if example:
+        data = demo.runs()
+        yearly = [run for run in data if run["started"].startswith(str(year))]
+        years = {int(run["started"][:4]) for run in data}
+        goal = 1500 if year == demo.YEAR else 1300
+        recent = yearly[:5]
+        progressions = demo_record_progressions(None) if include_records else []
+    else:
+        bounds = (date(year, 1, 1).isoformat(), date(year + 1, 1, 1).isoformat())
+        with store.connection() as conn:
+            years = {int(row[0]) for row in conn.execute("SELECT DISTINCT substr(started, 1, 4) FROM runs")}
+            yearly = list(conn.execute(
+                "SELECT distance, seconds, elevation, surface FROM runs WHERE started>=? AND started<?", bounds
+            ))
+            recent = [store.as_run(row) for row in conn.execute(
+                "SELECT * FROM runs WHERE started>=? AND started<? ORDER BY started DESC, id DESC LIMIT 5", bounds
+            )]
+            row = conn.execute("SELECT km FROM goals WHERE year=?", (year,)).fetchone()
+            goal = row["km"] if row else None
+            progressions = activity_records(conn) if include_records else []
     return {
-        "years": sorted({int(run["started"][:4]) for run in data} | {year}, reverse=True),
+        "years": sorted(years | {year}, reverse=True),
         "year": year,
         "year_km": analytics.summary(yearly)["km"],
-        "goal": (1500 if year == demo.YEAR else 1300) if example else (goal["km"] if goal else None),
+        "goal": goal,
         "surfaces": {surface: analytics.summary([run for run in yearly if run["surface"] == surface])
                      for surface in ("asfalto", "trail", "cinta", "pista")},
-        "recent": yearly[:5],
-        "records": analytics.records(data),
+        "recent": recent,
+        "records": [progression["best"] for progression in progressions],
     }
 
 
@@ -205,9 +243,11 @@ def overview(year: Annotated[int | None, Query(ge=1902, le=9997)] = None, exampl
 def activities(example: bool = False, surface: Surface | None = None, tag: Tag | None = None,
                q: Annotated[str, Query(max_length=100)] = "", month: Annotated[str | None, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")] = None,
                start: date | None = None, end: date | None = None,
-               offset: Annotated[int, Query(ge=0)] = 0, limit: Annotated[int, Query(ge=1, le=500)] = 50):
+               offset: Annotated[int, Query(ge=0)] = 0, limit: Annotated[int, Query(ge=1, le=500)] = 50,
+               race: bool | None = None):
     runs = [run for run in source(example) if (not surface or surface == run["surface"])
-            and (not tag or run[tag]) and (not month or run["started"].startswith(month))
+            and (not tag or run[tag]) and (race is None or run["race"] == race)
+            and (not month or run["started"].startswith(month))
             and (not start or run["started"][:10] >= start.isoformat())
             and (not end or run["started"][:10] <= end.isoformat())
             and (not q or q.casefold() in f'{run["name"]} {run["competition"]}'.casefold())]
@@ -237,6 +277,8 @@ def classify(run_id: int, patch: Classification):
                WHERE id=? RETURNING *""",
             (patch.surface, patch.race, patch.barefoot, patch.competition.strip(), run_id),
         ).fetchone()
+        if row:
+            store.bump_records_revision(conn)
     if not row:
         raise HTTPException(404, "Actividad no encontrada.")
     return store.as_run(row)

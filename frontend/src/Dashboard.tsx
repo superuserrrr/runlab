@@ -4,11 +4,20 @@ import {
   Flag, Footprints, GripHorizontal, Mountain, MoveDiagonal, Plus, Route, Timer, TriangleAlert,
 } from 'lucide-react'
 import {
-  day, formatMetric, metrics, num, pace, surfaces, type Comparison, type Filters, type Metric, type Overview,
+  day, formatMetric, metrics, num, pace, surfaces, usesWeeklyRate, type Comparison, type Filters, type Metric, type Overview,
   type Panel, type Period, type Run, type Surface,
 } from './types'
 
 const EvolutionChart = lazy(() => import('./Chart').then(module => ({ default: module.EvolutionChart })))
+
+export function PageHeading({ title, subtitle, actions, variant = '' }: {
+  title: string; subtitle: string; actions: ReactNode; variant?: string
+}) {
+  return <div className={`page-heading ${variant}`}>
+    <div><h1>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>
+    <div className="page-actions">{actions}</div>
+  </div>
+}
 
 export const periods: { key: Period; name: string }[] = [
   { key: 'week', name: 'Semana' }, { key: 'month', name: 'Mes' }, { key: 'quarter', name: 'Trimestre' },
@@ -34,7 +43,7 @@ export function PeriodToolbar({ filters, years, set, advanced }: {
         <span className="versus">vs.</span>
         <label className="select-shell previous-year"><span className="legend-line" /><select aria-label="Año de comparación"
           value={filters.versus} onChange={event => set({ versus: Number(event.target.value) })}>
-          {options.map(year => <option key={year} value={year}>{year}</option>)}</select><ChevronDown size={13} /></label>
+          {options.map(year => <option key={year} value={year} disabled={year === filters.year}>{year}</option>)}</select><ChevronDown size={13} /></label>
       </div>}
       {['week', 'month', 'quarter'].includes(filters.mode) && <div className="year-controls">
         <label className="select-shell"><input aria-label="Fecha del periodo" type="date" value={filters.anchor}
@@ -47,7 +56,7 @@ export function PeriodToolbar({ filters, years, set, advanced }: {
           }} /></label>
         <label className="select-shell previous-year"><span className="versus">vs.</span><select aria-label="Año de comparación"
           value={filters.versus} onChange={event => set({ versus: Number(event.target.value) })}>
-          {options.map(year => <option key={year} value={year}>{year}</option>)}</select><ChevronDown size={13} /></label>
+          {options.map(year => <option key={year} value={year} disabled={year === filters.year}>{year}</option>)}</select><ChevronDown size={13} /></label>
       </div>}
     </div>
     {(filters.mode === 'custom' || filters.mode === 'ytd' || advanced) && <div className="advanced-filters">
@@ -74,28 +83,42 @@ export function PeriodToolbar({ filters, years, set, advanced }: {
 export function MetricCards({ data, select }: { data: Comparison | null; select: (metric: Metric) => void }) {
   const reference = data?.previous
   const current = data?.total
+  const perWeek = data ? usesWeeklyRate(data) : false
   const entries = [
-    { key: 'km', label: 'Distancia total', icon: Route, tone: 'peach', unit: 'km',
-      value: current ? num(current.km, 1) : '—', number: current?.km, previous: reference?.km },
-    { key: 'count', label: 'Carreras', icon: Footprints, tone: 'blue', unit: '',
-      value: current ? num(current.count) : '—', number: current?.count, previous: reference?.count },
+    { key: 'km', label: perWeek ? 'Distancia por semana' : 'Distancia total', icon: Route, tone: 'peach', unit: 'km',
+      number: perWeek ? current?.km_per_week : current?.km, previous: perWeek ? reference?.km_per_week : reference?.km,
+      total: current?.km, comparison: 'distancia' },
+    { key: 'count', label: perWeek ? 'Carreras por semana' : 'Carreras', icon: Footprints, tone: 'blue', unit: '',
+      number: perWeek ? current?.count_per_week : current?.count, previous: perWeek ? reference?.count_per_week : reference?.count,
+      total: current?.count, comparison: 'carreras' },
     { key: 'pace', label: 'Ritmo medio', icon: Timer, tone: 'violet', unit: 'min/km',
-      value: pace(current?.pace ?? null), number: current?.pace ?? undefined, previous: reference?.pace ?? undefined },
-    { key: 'elevation', label: 'Desnivel positivo', icon: Mountain, tone: 'green', unit: 'm',
-      value: current?.elevation == null ? '—' : num(current.elevation), number: current?.elevation ?? undefined,
-      previous: reference?.elevation ?? undefined },
+      number: current?.pace, previous: reference?.pace, total: undefined, comparison: 'ritmo' },
+    { key: 'elevation', label: perWeek ? 'Desnivel por semana' : 'Desnivel positivo', icon: Mountain, tone: 'green', unit: 'm',
+      number: perWeek ? current?.elevation_per_week : current?.elevation, previous: perWeek ? reference?.elevation_per_week : reference?.elevation,
+      total: current?.elevation, comparison: 'desnivel' },
   ] as const
   return <div className="metric-grid">
     {entries.map(item => {
-      const difference = item.number !== undefined && item.previous ? (item.number - item.previous) / item.previous * 100 : null
+      const difference = item.number != null && item.previous ? (item.number - item.previous) / item.previous * 100 : null
       const percent = difference !== null && Math.abs(difference) < 0.05 ? 0 : difference
       const favorable = percent !== null && (item.key === 'pace' ? percent < 0 : percent > 0)
+      const value = item.number == null ? '—' : item.key === 'pace' ? pace(item.number) : num(item.number, item.key === 'km' || perWeek ? 1 : 0)
+      const unreferenced = !reference?.count || item.previous == null ? 'Sin datos de referencia'
+        : item.previous === 0 ? 'Sin referencia porcentual · Base 0' : 'Sin datos del periodo'
+      const direction = item.key === 'pace' ? (favorable ? 'más rápido' : 'más lento')
+        : `${favorable ? 'más' : 'menos'} ${item.comparison}${perWeek ? ' por semana' : ''}`
+      const comparison = percent === null ? unreferenced : percent === 0 ? 'Sin variación frente al periodo comparado'
+        : `${num(Math.abs(percent), 1)} % ${direction} que en el periodo comparado`
       const Arrow = percent !== null && percent < 0 ? ArrowDownRight : ArrowUpRight
-      return <button key={item.key} className="metric-card" onClick={() => select(item.key)}>
+      return <button key={item.key} className="metric-card" onClick={() => select(item.key)}
+        aria-label={`${item.label}, ${value} ${item.unit}${data ? `. ${comparison}` : ''}`}>
         <span className="metric-label"><span className={`icon-box ${item.tone}`}><item.icon size={16} strokeWidth={1.9} /></span>{item.label}</span>
-        <span className="metric-number">{item.value} {item.unit && <small>{item.unit}</small>}</span>
-        {percent !== null && <span className={`metric-change ${favorable ? 'positive' : ''}`}>{percent === 0 ? <span className="neutral-trend">·</span> : <Arrow size={13} />}
-          {percent > 0 ? '+' : percent < 0 ? '−' : ''}{num(Math.abs(percent), 1)} % <span>vs. periodo anterior</span></span>}
+        <span className="metric-number">{value} {item.unit && <small>{item.unit}</small>}</span>
+        {data && (percent !== null ? <span className={`metric-change ${favorable ? 'positive' : ''}`}>
+          {percent === 0 ? <span className="neutral-trend" aria-hidden="true">·</span> : <Arrow size={13} aria-hidden="true" />}
+          {percent > 0 ? '+' : percent < 0 ? '−' : ''}{num(Math.abs(percent), 1)} % <span>vs. periodo comparado</span></span>
+          : <span className="metric-change">{unreferenced}</span>)}
+        {perWeek && item.total != null && <span className="metric-total">{num(item.total, item.key === 'km' ? 1 : 0)}{item.unit && ` ${item.unit}`} en total</span>}
       </button>
     })}
   </div>
@@ -108,8 +131,8 @@ export function Empty({ icon = <Activity size={21} />, title, note, action }: {
     {note && <span>{note}</span>}{action}</div>
 }
 
-export function Evolution({ data, dark, metric, setMetric, mode, table = false }: {
-  data: Comparison | null; dark: boolean; metric: Metric; setMetric: (metric: Metric) => void; mode: Period; table?: boolean
+export function Evolution({ data, dark, metric, setMetric, mode }: {
+  data: Comparison | null; dark: boolean; metric: Metric; setMetric: (metric: Metric) => void; mode: Period
 }) {
   const [style, setStyle] = useState<'area' | 'bars' | null>(null)
   const chartStyle = style ?? (metric === 'count' ? 'bars' : 'area')
@@ -117,9 +140,14 @@ export function Evolution({ data, dark, metric, setMetric, mode, table = false }
     `${day(data.start)} – ${day(data.end)} ${data.end.slice(0, 4)}`) : 'Principal'
   const secondLabel = data ? (mode === 'year' || mode === 'ytd' ? data.compare_start.slice(0, 4) :
     `${day(data.compare_start)} – ${day(data.compare_end)} ${data.compare_end.slice(0, 4)}`) : 'Comparación'
+  const subtitle = data?.same_date
+    ? data.end.slice(5) === data.compare_end.slice(5)
+      ? `Hasta el ${day(data.end)} de cada año`
+      : `Hasta el ${day(data.end)} y el ${day(data.compare_end)}`
+    : 'Comparación entre periodos'
   return <div className="evolution-content">
     <div className="panel-heading evolution-heading">
-      <div><h2>Evolución de carrera</h2><p>{mode === 'ytd' ? 'Comparación hasta la misma fecha' : 'Comparación entre periodos'}</p></div>
+      <div><h2>Evolución de carrera</h2><p>{subtitle}</p></div>
       <div className="evolution-controls">
         <label className="select-shell metric-select"><select aria-label="Métrica de la gráfica" value={metric}
           onChange={event => setMetric(event.target.value as Metric)}>
@@ -135,7 +163,7 @@ export function Evolution({ data, dark, metric, setMetric, mode, table = false }
       <Suspense fallback={<div className="evolution-chart" />}>
         <EvolutionChart key={chartStyle} data={data} metric={metric} dark={dark} bar={chartStyle === 'bars'} />
       </Suspense>
-      {table && <details className="chart-table"><summary>Ver valores de la gráfica</summary><div className="table-scroll">
+      <details className="chart-table"><summary>Ver valores de la gráfica</summary><div className="table-scroll">
         <table><thead><tr><th>Periodo principal</th><th>{firstLabel}</th><th>Periodo comparado</th><th>{secondLabel}</th></tr></thead>
           <tbody>{Array.from({ length: Math.max(data.primary.length, data.secondary.length) }, (_, index) => {
             const a = data.primary[index]
@@ -145,7 +173,7 @@ export function Evolution({ data, dark, metric, setMetric, mode, table = false }
             return <tr key={index}><td>{interval(a)}</td><td>{formatMetric(a?.[metric], metric)}</td>
               <td>{interval(b)}</td><td>{formatMetric(b?.[metric], metric)}</td></tr>
           })}</tbody></table>
-      </div></details>}
+      </div></details>
     </> : <Empty title="Sin carreras en este periodo" note="Importa tu historial o elige otro intervalo." />}
   </div>
 }

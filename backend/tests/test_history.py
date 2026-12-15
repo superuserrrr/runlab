@@ -202,8 +202,74 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(result["compare_end"], date(2023, 2, 28))
         self.assertEqual((result["total"]["count"], result["previous"]["count"]), (1, 1))
         self.assertEqual(result["primary"][-1]["accumulated"], 5.01)
-        week = analytics.windows("week", 2021, 2020, date(2021, 1, 1))
-        self.assertEqual(week[2], date(2019, 12, 23))
+        self.assertEqual(analytics.shift_year(date(2024, 2, 29), 2023), date(2023, 2, 28))
+
+    def test_calendar_year_compares_current_year_to_the_same_date(self):
+        days = ["2026-05-01", "2025-05-01", "2025-07-01"]
+        with store.connection() as conn:
+            store.upsert(conn, [
+                garmin.api_run(summary(i, timestamp=day + " 10:00:00"))
+                for i, day in enumerate(days, start=1)
+            ])
+        with TestClient(app) as client, patch.object(store, "today", return_value=date(2026, 6, 1)):
+            result = client.get("/api/comparison").json()
+            self.assertEqual((result["end"], result["compare_end"]), ("2026-06-01", "2025-06-01"))
+            self.assertEqual((result["total"]["km"], result["previous"]["km"]), (5.01, 5.01))
+            self.assertTrue(result["same_date"])
+            closed = client.get("/api/comparison?year=2025&versus=2024").json()
+            self.assertEqual((closed["end"], closed["compare_end"]), ("2025-12-31", "2024-12-31"))
+            self.assertFalse(closed["same_date"])
+            self.assertEqual(client.get("/api/comparison?year=2025&versus=2025").status_code, 422)
+
+    def test_week_53_is_aligned_to_the_nearest_monday(self):
+        aligned = analytics.comparison([], "week", 2026, 2025, date(2026, 12, 30))
+        self.assertEqual(aligned["compare_start"], date(2025, 12, 29))
+        self.assertEqual(aligned["compare_end"], date(2026, 1, 4))
+        self.assertTrue(aligned["week_aligned"])
+        equivalent = analytics.comparison([], "week", 2026, 2020, date(2026, 12, 30))
+        self.assertEqual(equivalent["compare_start"], date(2020, 12, 28))
+        self.assertFalse(equivalent["week_aligned"])
+        self.assertEqual(analytics.windows("week", 2021, 2020, date(2021, 1, 1))[2], date(2019, 12, 30))
+
+    def test_custom_comparison_includes_weekly_rates_and_totals(self):
+        days = [("2026-06-01", 10000), ("2026-05-05", 20000)]
+        runs = [garmin.api_run({**summary(i, timestamp=day + " 10:00:00"), "distance": meters})
+                for i, (day, meters) in enumerate(days, start=1)]
+        result = analytics.comparison(runs, "custom", 2026, 2026, date(2026, 6, 10),
+                                      date(2026, 6, 1), date(2026, 6, 7), date(2026, 5, 1), date(2026, 5, 14))
+        self.assertEqual((result["total"]["days"], result["previous"]["days"]), (7, 14))
+        self.assertEqual((result["total"]["km"], result["previous"]["km"]), (10, 20))
+        self.assertEqual(result["total"]["km_per_week"], result["previous"]["km_per_week"])
+
+    def test_race_tolerance_and_record_cache_invalidation(self):
+        run = garmin.api_run({**summary(1), "distance": 5040, "fastestSplit_5000": None})
+        with store.connection() as conn:
+            store.upsert(conn, [run])
+        with TestClient(app) as client:
+            self.assertEqual(client.get("/api/records").json(), [])
+            response = client.patch("/api/activities/1", json={"surface": "asfalto", "race": True, "barefoot": False})
+            self.assertEqual(response.status_code, 200)
+            best = client.get("/api/records").json()[0]["best"]
+            self.assertEqual((best["distance"], best["method"]), (5000, "Actividad completa"))
+            self.assertEqual(client.get("/api/overview").json()["records"], [best])
+            self.assertEqual(client.get("/api/overview?include_records=false").json()["records"], [])
+
+    def test_garmin_retries_one_transient_network_failure(self):
+        attempts = 0
+
+        def handler(request):
+            nonlocal attempts
+            if request.url.path == garmin.TOKEN:
+                return httpx.Response(200, text="valid-token")
+            attempts += 1
+            if attempts == 1:
+                raise httpx.ReadTimeout("Temporary timeout", request=request)
+            return httpx.Response(200, json=[])
+
+        with patch.object(garmin, "sleep") as pause:
+            garmin.verify("test-garmin-key", httpx.MockTransport(handler))
+        self.assertEqual(attempts, 2)
+        pause.assert_called_once_with(2)
 
     def test_yearly_distances_align_months_and_cutoff(self):
         data = [garmin.api_run(summary(1, timestamp="2024-02-29 10:00:00")),

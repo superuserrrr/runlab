@@ -4,7 +4,7 @@ import tempfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from threading import Lock
-from time import monotonic
+from time import monotonic, sleep
 import zipfile
 
 import httpx
@@ -92,12 +92,20 @@ def check(response):
     return response
 
 
+def request_with_retry(method, path, **kwargs):
+    try:
+        return method(path, **kwargs)
+    except httpx.RequestError:
+        sleep(2)
+        return method(path, **kwargs)
+
+
 def bearer(client, api_key, refresh=False):
     global cached_token
     with TOKEN_LOCK:
         if cached_token and cached_token[0] == api_key and cached_token[2] > monotonic() and not refresh:
             return cached_token[1]
-        response = check(client.post(TOKEN, headers={"Accept": "*/*", "Authorization": f"ApiKey {api_key}"}))
+        response = check(request_with_retry(client.post, TOKEN, headers={"Accept": "*/*", "Authorization": f"ApiKey {api_key}"}))
         token = response.text.strip()
         if not token or any(char.isspace() for char in token):
             raise GarminError("Garmin ha devuelto un token en un formato inesperado.")
@@ -106,9 +114,9 @@ def bearer(client, api_key, refresh=False):
 
 
 def get(client, api_key, path, **kwargs):
-    response = client.get(path, headers={"Authorization": f"Bearer {bearer(client, api_key)}"}, **kwargs)
+    response = request_with_retry(client.get, path, headers={"Authorization": f"Bearer {bearer(client, api_key)}"}, **kwargs)
     if response.status_code == 401:
-        response = client.get(path, headers={"Authorization": f"Bearer {bearer(client, api_key, True)}"}, **kwargs)
+        response = request_with_retry(client.get, path, headers={"Authorization": f"Bearer {bearer(client, api_key, True)}"}, **kwargs)
     return check(response)
 
 

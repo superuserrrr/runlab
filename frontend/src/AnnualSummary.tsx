@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { ChartNoAxesColumn, ChevronDown } from 'lucide-react'
 import type { DistanceBarSeries } from './Chart'
 import { Empty, Notice } from './Dashboard'
@@ -6,12 +6,14 @@ import { api, day, formatMetric, num, type Filters, type YearlyDistance } from '
 
 const DistanceBars = lazy(() => import('./Chart').then(module => ({ default: module.DistanceBars })))
 const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
+const EMPTY_YEARS: YearlyDistance[] = []
 
-export function AnnualSummary({ filters, set, example, revision, dark }: {
-  filters: Filters; set: (patch: Partial<Filters>) => void; example: boolean; revision: number; dark: boolean
+export function AnnualSummary({ filters, set, example, revision, dark, today }: {
+  filters: Filters; set: (patch: Partial<Filters>) => void; example: boolean; revision: number; dark: boolean; today: string
 }) {
   const [monthly, setMonthly] = useState(false)
-  const cutoff = filters.mode === 'ytd' ? filters.anchor : null
+  const cutoff = filters.mode === 'ytd' ? filters.anchor
+    : filters.mode === 'year' && filters.year === Number(today.slice(0, 4)) && !today.endsWith('-12-31') ? today : null
   const params = new URLSearchParams({ example: String(example) })
   if (cutoff) params.set('cutoff', cutoff)
   if (filters.surface) params.set('surface', filters.surface)
@@ -27,7 +29,7 @@ export function AnnualSummary({ filters, set, example, revision, dark }: {
   }, [url, revision])
 
   const current = result?.url === url ? result : null
-  const history = current?.years || []
+  const history = current?.years || EMPTY_YEARS
   const year = filters.year
   const versus = filters.versus
   const comparing = year !== versus
@@ -35,13 +37,15 @@ export function AnnualSummary({ filters, set, example, revision, dark }: {
   const primary = history.find(item => item.year === year)
   const secondary = history.find(item => item.year === versus)
   const monthCount = cutoff ? Number(cutoff.slice(5, 7)) : 12
-  const labels = monthly ? MONTHS.slice(0, monthCount) : history.map(item => String(item.year))
-  const values = (item: YearlyDistance | undefined) => item?.months ?? Array<number>(monthCount).fill(0)
-  const bars: DistanceBarSeries[] = monthly
-    ? [{ name: String(year), values: values(primary), tone: 'main' },
-        ...(comparing ? [{ name: String(versus), values: values(secondary), tone: 'previous' as const }] : [])]
-    : [{ name: 'Distancia', values: history.map(item => item.km), tone: 'main',
-        tones: history.map(item => item.year === year ? 'main' : item.year === versus ? 'previous' : 'neutral') }]
+  const labels = useMemo(() => monthly ? MONTHS.slice(0, monthCount) : history.map(item => String(item.year)),
+    [monthly, monthCount, history])
+  const bars = useMemo<DistanceBarSeries[]>(() => {
+    const values = (item: YearlyDistance | undefined) => item?.months ?? Array<number>(monthCount).fill(0)
+    if (monthly) return [{ name: String(year), values: values(primary), tone: 'main' },
+      ...(comparing ? [{ name: String(versus), values: values(secondary), tone: 'previous' as const }] : [])]
+    return [{ name: 'Distancia', values: history.map(item => item.km), tone: 'main',
+      tones: history.map(item => item.year === year ? 'main' : item.year === versus ? 'previous' : 'neutral') }]
+  }, [monthly, monthCount, year, versus, primary, secondary, comparing, history])
   const hasDistance = bars.some(series => series.values.some(value => value > 0))
   const subtitle = cutoff ? `Kilómetros hasta el ${day(cutoff, { day: 'numeric', month: 'long' })}`
     : monthly ? 'Kilómetros por mes' : 'Kilómetros por año natural'

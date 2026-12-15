@@ -1,7 +1,7 @@
 services:
   runlab:
     build: .
-    image: runlab:0.1.0
+    image: runlab:0.2.0
     restart: unless-stopped
     ports:
       - "${RUNLAB_BIND:-127.0.0.1}:${RUNLAB_PORT:-3000}:3000"

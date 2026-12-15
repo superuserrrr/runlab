@@ -6,6 +6,13 @@
   --muted: #646d7c; --soft: #777f8d; --line: #e7e9ef; --fill: #f3f4f7;
   --accent: #c45d39; --orange: #e88e65; --accent-fill: #fff0e8;
   --positive: #307258; --positive-fill: #eaf5ee; --shadow: 0 2px 3px #1f2c4504, 0 7px 22px #202d4605;
+  --chart-light-main: #c4602a; --chart-light-previous: #8796b3; --chart-light-neutral: #c1cbdf;
+  --chart-light-text: #68707e; --chart-light-panel: #ffffff; --chart-light-grid: #eaedf1; --chart-light-ink: #232632;
+  --chart-light-vo2: #177e76; --chart-light-median: #788699;
+  --chart-dark-main: #ea916f; --chart-dark-previous: #9ea6b6; --chart-dark-neutral: #656d7d;
+  --chart-dark-text: #a7abb2; --chart-dark-panel: #202124; --chart-dark-grid: #2b2d31; --chart-dark-ink: #f3f2f1;
+  --chart-dark-vo2: #69d3c3; --chart-dark-median: #a2aab8;
+  --chart-main: var(--chart-light-main); --chart-previous: var(--chart-light-previous);
   --ease: cubic-bezier(.22, 1, .32, 1); --sidebar-width: 230px;
   background: var(--bg); color: var(--ink);
   font-synthesis: none; font-optical-sizing: auto; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased;
@@ -17,6 +24,7 @@
   --muted: #b1b2b6; --soft: #a1a3aa; --line: #292b2f; --fill: #212326;
   --accent: #f0a084; --orange: #ea916f; --accent-fill: #2c2321;
   --positive: #88c5a6; --positive-fill: #21332a; --shadow: none;
+  --chart-main: var(--chart-dark-main); --chart-previous: var(--chart-dark-previous);
 }
 
 * { box-sizing: border-box }
@@ -35,7 +43,8 @@ svg { flex-shrink: 0 }
 
 .access-page { min-height: 100dvh; display: grid; place-items: center; padding: 18px }
 .access-card { width: min(390px, 100%); padding: 26px; }
-.access-card .brand { margin: 0 0 23px }
+.access-card .brand { flex-direction: column; align-items: center; gap: 7px; margin: 0 0 23px }
+.access-card .brand img { width: 52px; height: 52px }
 .access-card h1 {
   margin-bottom: 20px; font-family: var(--display-font); font-size: 26px; font-weight: 500; letter-spacing: -.035em;
 }
@@ -50,9 +59,8 @@ svg { flex-shrink: 0 }
   background: var(--sidebar); border-right: 1px solid var(--line); overflow-y: auto;
 }
 .brand { display: flex; align-items: center; gap: 10px; align-self: flex-start; margin: 3px 0 43px 9px }
-.brand img { display: block; filter: drop-shadow(0 3px 5px #d9775136) }
-.brand > span { font-family: var(--display-font); font-size: 29px; letter-spacing: -.055em; font-weight: 600; line-height: 1 }
-.brand > span span { color: var(--accent) }
+.brand img { display: block }
+.brand > span { font-family: var(--display-font); font-size: 29px; letter-spacing: -.045em; font-weight: 600; line-height: 1 }
 .nav-group { margin: 0 0 24px }
 .nav-group h2 {
   margin: 0 0 8px 13px; font-size: 10px; font-weight: 500; letter-spacing: .08em;
@@ -144,8 +152,8 @@ svg { flex-shrink: 0 }
 .select-shell select:focus-visible { outline-offset: 0 }
 .select-shell > svg { pointer-events: none; color: var(--soft) }
 .versus { color: var(--soft); font-size: 11px; font-weight: 600 }
-.legend-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--orange); display: inline-block; flex-shrink: 0 }
-.legend-line { width: 13px; height: 0; border-top: 2px dashed #9daabf; flex-shrink: 0 }
+.legend-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--chart-main); display: inline-block; flex-shrink: 0 }
+.legend-line { width: 13px; height: 0; border-top: 2px dashed var(--chart-previous); flex-shrink: 0 }
 .advanced-filters {
   display: flex; gap: 10px; flex-wrap: wrap; align-items: end; padding: 0 0 15px;
 }
@@ -184,6 +192,7 @@ svg { flex-shrink: 0 }
 .metric-change { display: flex; align-items: center; gap: 3px; color: var(--muted); font-size: 10.5px; font-weight: 690; line-height: 1 }
 .metric-change.positive { color: var(--positive) }
 .metric-change span { color: var(--soft); font-weight: 500; margin-left: 3px }
+.metric-total { color: var(--soft); font-size: 11px; margin-top: 4px }
 
 .widget-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 15px }
 .widget { min-width: 0; position: relative }
@@ -212,8 +221,7 @@ svg { flex-shrink: 0 }
 .annual-month-totals { margin-top: 14px; column-gap: 13px }
 .annual-year-total strong { font-weight: 500; font-size: 13px; font-variant-numeric: tabular-nums }
 .annual-year-total small { color: var(--muted); font-size: 11px; font-weight: 450 }
-.comparison-dot { background: #8796b3 }
-[data-theme=dark] .comparison-dot { background: #9ea6b6 }
+.comparison-dot { background: var(--chart-previous) }
 .annual-chart { width: 100%; height: 225px; margin-top: 8px; touch-action: pan-y }
 .annual-chart.annual-loading { display: grid; place-items: center; font-size: 12px; color: var(--muted) }
 .annual-content > .empty, .annual-content > .notice { margin-top: 10px }
@@ -305,6 +313,110 @@ tr:last-child td { border-bottom-color: transparent }
 .calendar-grid > button.has-run { background: var(--accent-fill); color: var(--accent); border-color: transparent }
 .calendar-grid > button[aria-pressed=true], .calendar-grid > button:hover { border-color: var(--orange) }
 .calendar-grid > button span { font-size: 9.5px; white-space: nowrap }
+.races-heading { flex-wrap: wrap; margin-bottom: 22px }
+.races-page .races-heading h1 { font-size: clamp(29px, 2.4vw, 34px); font-weight: 500 }
+.races-page .races-heading p { max-width: none }
+.races-heading .page-actions { flex: 0 1 auto; min-width: 0; margin-inline-start: auto; gap: 10px }
+.races-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; min-width: 0 }
+.race-surfaces { width: auto; padding: 2px; border-radius: 9px }
+.race-surfaces button { padding: 6px 9px }
+.races-toolbar .icon-btn[aria-pressed=true] { border-color: var(--line); background: var(--accent-fill); color: var(--accent) }
+.race-add { white-space: nowrap }
+.race-overview {
+  display: flex; justify-content: space-between; align-items: center; gap: 14px;
+  padding: 15px 16px 15px 3px; margin-bottom: 22px; border-radius: 12px;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--card) 86%, var(--accent-fill)), var(--card) 65%);
+}
+.race-summary { display: grid; grid-template-columns: repeat(3, minmax(0, max-content)); margin: 0 }
+.race-history-filters { display: flex; flex: 0 1 365px; gap: 7px; min-width: 0 }
+.race-history-search { flex: 1 1 auto; min-width: 0; background: var(--bg) }
+.race-distance-filter { flex-shrink: 0; min-height: 35px; background: var(--bg) }
+.race-history-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-fill) }
+.race-history-search input { width: 100%; min-width: 0; padding-block: 7px; font-size: 13px }
+.race-history-search input:focus-visible { outline: none }
+.race-summary > div { min-width: 0; padding: 1px clamp(13px, 2vw, 25px) }
+.race-summary > div + div { border-left: 1px solid var(--line) }
+.race-summary dt { color: var(--muted); font-size: 11px; line-height: 1.45 }
+.race-summary dd {
+  color: var(--ink); margin: 3px 0 0; font-size: 21px; line-height: 1.25; font-weight: 550;
+  font-variant-numeric: tabular-nums; letter-spacing: -.025em; white-space: nowrap;
+}
+.race-summary dd small { font-size: .64em; font-weight: 450; color: var(--muted); letter-spacing: 0 }
+.race-table { border-spacing: 0; border-collapse: separate; font-size: 13px }
+.race-table thead th {
+  padding: 10px 12px; color: var(--muted); font-size: 10px; font-weight: 550;
+  letter-spacing: .065em; text-transform: uppercase; background: var(--fill);
+}
+.race-table thead th:first-child { width: 29%; padding-inline-start: 16px; border-radius: 8px 0 0 }
+.race-table thead th:last-child { border-radius: 0 8px 0 0 }
+.race-row > :is(th, td) { padding: 12px; height: 61px; border-bottom: 1px solid var(--line); transition: background .2s }
+.race-row > th:first-child { padding-inline-start: 16px }
+.race-row:hover > :is(th, td), .race-row:focus-within > :is(th, td) { background: color-mix(in srgb, var(--card) 60%, transparent) }
+.race-name { white-space: normal }
+.race-name-button {
+  display: block; padding: 0; border: 0; background: none; text-align: left; color: var(--ink);
+  font-size: 13px; font-weight: 520; line-height: 1.35; overflow-wrap: anywhere;
+}
+.race-name-button:hover { color: var(--accent) }
+.race-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px }
+.race-tags span { border-radius: 5px; background: var(--fill); color: var(--muted); padding: 2px 6px; font-size: 10px; line-height: 1.25; font-weight: 450 }
+.race-date, .race-measure small { color: var(--muted) }
+.race-measure small { font-size: .91em }
+.race-change { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); font-size: 12px }
+.race-change.faster { color: var(--positive) }
+.race-change.slower { color: var(--accent) }
+.race-change small { padding: 2px 5px; border-radius: 5px; font-size: 10px; background: var(--accent-fill) }
+.race-change.faster small { background: var(--positive-fill) }
+.race-achievements { color: var(--soft); font-size: 12px }
+.race-achievement { display: flex; gap: 4px; align-items: center; color: var(--accent); font-size: 11px; white-space: nowrap }
+.race-achievement + .race-achievement { margin-top: 4px }
+.race-group-heading th { padding: 10px 16px; color: var(--ink); font-size: 12px; font-weight: 560; background: var(--card); white-space: normal }
+.race-group-heading svg { display: inline-block; vertical-align: middle; margin-right: 7px; color: var(--accent) }
+.race-group-heading small { margin-left: 8px; color: var(--muted); font-size: 11px; font-weight: 400 }
+.race-search { margin-bottom: 7px }
+.race-search input { width: 100%; padding-block: 6px; font-size: 13px }
+.race-loading { margin: 13px 0; color: var(--muted); font-size: 13px }
+
+@media (max-width: 1100px) {
+  .races-heading .page-actions { margin-inline-start: 0 }
+  .race-table thead th, .race-row > :is(th, td) { padding-inline: 8px }
+}
+@media (max-width: 850px) {
+  .race-table, .race-table tbody { display: block }
+  .race-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .race-table tbody { display: grid; gap: 8px }
+  .race-table tbody + tbody { margin-top: 16px }
+  .race-row {
+    display: grid; min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px 10px;
+    align-items: start; padding: 13px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 11px;
+  }
+  .race-row > :is(th, td), .race-row > th:first-child { height: auto; min-width: 0; padding: 0; border: 0; background: none }
+  .race-row:hover > :is(th, td), .race-row:focus-within > :is(th, td) { background: none }
+  .race-name { grid-column: span 2 }
+  .race-row .race-date { justify-self: end; padding-top: 1px; font-size: 11px }
+  .race-measure::before { content: attr(data-label); display: block; color: var(--muted); font-size: 10px; margin-bottom: 3px }
+  .race-variation { grid-column: span 2; align-self: center }
+  .race-variation::before { content: attr(data-label); display: block; color: var(--muted); font-size: 10px; margin-bottom: 3px }
+  .race-achievements { justify-self: end; align-self: end }
+  .race-no-achievement { display: none }
+  .race-group-heading th { display: block; padding: 5px 2px 2px; border: 0; background: none }
+}
+@media (max-width: 544px) {
+  .races-heading { gap: 13px; margin-bottom: 14px }
+  .races-heading .page-actions, .races-toolbar { width: 100% }
+  .races-toolbar .race-surfaces { width: 100%; gap: 2px }
+  .race-surfaces button { flex: 1; min-height: 34px; font-size: 11px; padding-inline: 3px }
+  .races-toolbar :is(.race-year, .icon-btn, .btn.race-add) { min-height: 36px }
+  .races-toolbar .btn.race-add { width: auto; padding-inline: 8px }
+  .race-overview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 10px; margin-bottom: 14px }
+  .race-summary { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  .race-history-search, .race-distance-filter { min-height: 36px }
+  .race-summary > div { padding-inline: 8px }
+  .race-summary dt { font-size: 10px }
+  .race-summary dd { font-size: 18px }
+  .race-row { padding-inline: 11px }
+  .race-achievement { font-size: 10px; gap: 3px }
+}
 .record-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: -4px 0 14px }
 .record-sync { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px }
 .record-filters { width: auto; margin-left: auto }
@@ -368,8 +480,8 @@ tr:last-child td { border-bottom-color: transparent }
 .record-goal-scale { display: flex; justify-content: space-between; gap: 7px; line-height: 1.5 }
 .record-goal-scale > span:last-child { text-align: right }
 .record-goal-scale b { color: var(--ink); font-weight: 500 }
-.vo2-page, .run-vo2 { --vo2-accent: #177e76; --vo2-wash: #e7f5f2 }
-[data-theme=dark] :is(.vo2-page, .run-vo2) { --vo2-accent: #69d3c3; --vo2-wash: #1c3431 }
+.vo2-page, .run-vo2 { --vo2-accent: var(--chart-light-vo2); --vo2-median: var(--chart-light-median); --vo2-wash: #e7f5f2 }
+[data-theme=dark] :is(.vo2-page, .run-vo2) { --vo2-accent: var(--chart-dark-vo2); --vo2-median: var(--chart-dark-median); --vo2-wash: #1c3431 }
 .vo2-page { display: grid; gap: 15px }
 .vo2-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px }
 .vo2-metric { padding: 17px 18px 15px }
@@ -396,8 +508,11 @@ tr:last-child td { border-bottom-color: transparent }
 .vo2-periods button { padding-inline: 8px }
 .vo2-legend { padding-top: 2px; gap: 12px }
 .vo2-dot { background: var(--vo2-accent) }
+.vo2-legend .legend-line { border-color: var(--vo2-median) }
+.vo2-rolling { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted) }
+.vo2-rolling input { accent-color: var(--vo2-accent) }
 .vo2-legend .vo2-unit { margin-left: auto; color: var(--soft); font-weight: 500 }
-.vo2-chart { width: 100%; height: 282px; margin-top: 8px; touch-action: pan-y }
+.vo2-chart { width: 100%; height: 282px; min-height: 282px; margin-top: 8px; touch-action: pan-y }
 .vo2-detail > strong { color: var(--vo2-accent) }
 .vo2-sample-icon {
   height: 32px; width: 32px; display: grid; place-items: center; border-radius: 9px;
@@ -428,6 +543,7 @@ tr:last-child td { border-bottom-color: transparent }
 .setting-row .icon-box { width: 38px; height: 38px; border-radius: 10px }
 .setting-row .btn { align-self: center }
 .setting-row small { font-size: 11px; color: var(--soft) }
+.settings-version { padding-inline: 3px; color: var(--muted); font-size: 12px; text-align: end }
 .garmin-setting .inline-buttons { flex-wrap: wrap }
 .garmin-status { display: grid; gap: 7px; margin: 13px 0 6px; font-size: 12px }
 .garmin-status > div { display: flex; flex-wrap: wrap; column-gap: 8px; align-items: baseline }
@@ -568,7 +684,7 @@ input[type=checkbox] { accent-color: var(--accent) }
   .vo2-metric strong, .vo2-detail > strong { font-size: 28px }
   .vo2-layout, .vo2-side { gap: 10px }
   .vo2-side { grid-template-columns: minmax(0, 1fr) }
-  .vo2-chart { height: 230px }
+  .vo2-chart { height: 230px; min-height: 230px }
   .vo2-legend .vo2-unit { margin-left: 0 }
 }
 @media (max-width: 360px) {

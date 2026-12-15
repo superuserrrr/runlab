@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { ArrowUpRight, Cloud, Info, Wind } from 'lucide-react'
 import { Empty, Notice } from './Dashboard'
 import { api, day, formatVo2, num, surfaces, vo2Unit, type Vo2Estimate } from './types'
@@ -16,8 +16,23 @@ function firstMonth(latest: string, months: number) {
 }
 
 function deltaLabel(value: number) {
-  const magnitude = formatVo2(Math.abs(value))
-  return (value > 0 ? '+' : value < 0 ? '−' : '') + magnitude
+  const rounded = Math.round(value * 100) / 100
+  return (rounded > 0 ? '+' : rounded < 0 ? '−' : '') + formatVo2(Math.abs(rounded))
+}
+
+function trendPerMonth(estimates: Vo2Estimate[]) {
+  if (estimates.length < 3) return null
+  const start = Date.parse(estimates[0].started + 'Z')
+  const days = estimates.map(item => (Date.parse(item.started + 'Z') - start) / 86_400_000)
+  const meanDay = days.reduce((total, value) => total + value, 0) / days.length
+  const meanValue = estimates.reduce((total, item) => total + item.vo2_max, 0) / estimates.length
+  let covariance = 0
+  let variance = 0
+  for (const [index, day] of days.entries()) {
+    covariance += (day - meanDay) * (estimates[index].vo2_max - meanValue)
+    variance += (day - meanDay) ** 2
+  }
+  return variance ? 30 * covariance / variance : null
 }
 
 export function Vo2Max({ example, revision, dark, garmin, openActivity, openSettings }: {
@@ -29,6 +44,7 @@ export function Vo2Max({ example, revision, dark, garmin, openActivity, openSett
   const [period, setPeriod] = useState(12)
   const [selection, setSelection] = useState<number>()
   const [visible, setVisible] = useState(6)
+  const [rolling, setRolling] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -39,8 +55,13 @@ export function Vo2Max({ example, revision, dark, garmin, openActivity, openSett
     return () => { active = false }
   }, [example, revision])
 
-  if (error) return <Notice message={error} error />
   const latest = history?.[history.length - 1]
+  const estimates = useMemo(() => {
+    if (!history || !latest || !period) return history || []
+    const cutoff = firstMonth(latest.started, period)
+    return history.filter(estimate => estimate.started >= cutoff)
+  }, [history, latest, period])
+  if (error) return <Notice message={error} error />
   if (!latest || !history) return <section className="card detail-card">
     <Empty icon={<Wind size={22} />} title={history ? 'Aún no hay estimaciones de VO₂ máx.' : 'Cargando estimaciones…'}
       note={history ? (garmin
@@ -49,10 +70,11 @@ export function Vo2Max({ example, revision, dark, garmin, openActivity, openSett
       action={history && <button className="btn primary" onClick={openSettings}><Cloud size={15} /> Abrir configuración de Garmin</button>} />
   </section>
 
-  const cutoff = period ? firstMonth(latest.started, period) : ''
-  const estimates = history.filter(estimate => estimate.started >= cutoff)
   const first = estimates[0]
-  const average = estimates.reduce((total, estimate) => total + estimate.vo2_max, 0) / estimates.length
+  const orderedValues = estimates.map(estimate => estimate.vo2_max).sort((a, b) => a - b)
+  const middle = Math.floor(orderedValues.length / 2)
+  const median = orderedValues.length % 2 ? orderedValues[middle] : (orderedValues[middle - 1] + orderedValues[middle]) / 2
+  const trend = trendPerMonth(estimates)
   const selected = estimates.find(estimate => estimate.id === selection) || latest
   const surface = surfaces.find(item => item.key === selected.surface)?.name
   const source = example ? 'Estimaciones de ejemplo' : 'Estimaciones de Garmin'
@@ -65,13 +87,14 @@ export function Vo2Max({ example, revision, dark, garmin, openActivity, openSett
         <p>{dateLabel(latest.started)}</p>
       </section>
       <section className="card vo2-metric">
-        <div><h2>Cambio del periodo</h2></div>
-        <strong>{estimates.length > 1 ? deltaLabel(latest.vo2_max - first.vo2_max) : '—'} <small>{vo2Unit}</small></strong>
-        <p>{estimates.length > 1 ? 'Entre la primera y la última estimación' : 'Una estimación en el periodo'}</p>
+        <div><h2>Tendencia mensual</h2></div>
+        <strong>{trend !== null ? deltaLabel(trend) : '—'} <small>{vo2Unit} / mes</small></strong>
+        <p>{trend !== null ? 'Regresión lineal por 30 días' : estimates.length < 3
+          ? 'Requiere al menos tres estimaciones' : 'Requiere estimaciones en fechas distintas'}</p>
       </section>
       <section className="card vo2-metric">
-        <div><h2>Media del periodo</h2></div>
-        <strong>{formatVo2(average)} <small>{vo2Unit}</small></strong>
+        <div><h2>Mediana del periodo</h2></div>
+        <strong>{formatVo2(median)} <small>{vo2Unit}</small></strong>
         <p>{num(estimates.length)} {estimates.length === 1 ? 'estimación registrada' : 'estimaciones registradas'}</p>
       </section>
     </div>
@@ -86,11 +109,15 @@ export function Vo2Max({ example, revision, dark, garmin, openActivity, openSett
         </div>
         <div className="chart-legend vo2-legend">
           <span><i className="legend-dot vo2-dot" />{source}</span>
-          {estimates.length > 1 && <span><i className="legend-line" />Media del periodo</span>}
+          {estimates.length > 1 && <span><i className="legend-line" />Mediana del periodo</span>}
+          {estimates.length >= 3 && <label className="check vo2-rolling">
+            <input type="checkbox" checked={rolling} onChange={event => setRolling(event.target.checked)} /> Media móvil (3)
+          </label>}
           <span className="vo2-unit">{vo2Unit}</span>
         </div>
         <Suspense fallback={<div className="vo2-chart" />}>
-          <Vo2Chart estimates={estimates} selectedId={selected.id} average={average} dark={dark} select={setSelection} />
+          <Vo2Chart estimates={estimates} selectedId={selected.id} median={median} rolling={rolling && estimates.length >= 3}
+            dark={dark} select={setSelection} />
         </Suspense>
       </section>
       <div className="vo2-side">

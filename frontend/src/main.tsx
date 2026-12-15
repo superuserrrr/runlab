@@ -5,11 +5,12 @@ import {
   Footprints, GitCompareArrows, LayoutDashboard, LogOut, Menu, Moon, Settings, SlidersHorizontal, Sun, Trophy, Wind, X,
 } from 'lucide-react'
 import { AccessGate } from './Access'
-import { Empty, Evolution, GoalPanel, MetricCards, Notice, PeriodToolbar, Recent, Terrain, Widget } from './Dashboard'
+import { Empty, Evolution, GoalPanel, MetricCards, Notice, PageHeading, PeriodToolbar, Recent, Terrain, Widget } from './Dashboard'
 import { AnnualSummary } from './AnnualSummary'
 import { Records } from './Records'
 import { Vo2Max } from './Vo2Max'
-import { CalendarView, GoalEditor, History, Races, RunDetail, SettingsView } from './Views'
+import { Races } from './Races'
+import { CalendarView, GoalEditor, History, RunDetail, SettingsView } from './Views'
 import { api, query, type Comparison, type Filters, type Metric, type Overview, type Panel, type ServerStatus, type View } from './types'
 import './styles.css'
 
@@ -80,7 +81,7 @@ function App({ logout }: { logout?: () => void }) {
   const [sizes, setSizes] = useState(() => ({ ...DEFAULT_SIZES, ...readLocal('sizes', DEFAULT_SIZES) }))
   const [goal, setGoal] = useState(false)
   const [demoGoals, setDemoGoals] = useState<Record<number, number>>({})
-  const [detail, setDetail] = useState<number | null>(null)
+  const [detail, setDetail] = useState<{ id: number; markRace?: boolean } | null>(null)
 
   useEffect(() => {
     const update = () => { setView(getView()); setMenu(false); window.scrollTo(0, 0) }
@@ -110,7 +111,7 @@ function App({ logout }: { logout?: () => void }) {
   useEffect(() => {
     if (!isAnalysis || !filterYear || example === null) return
     let active = true
-    api<Overview>(`/overview?year=${filterYear}&example=${example}`).then(result => {
+    api<Overview>(`/overview?year=${filterYear}&example=${example}&include_records=false`).then(result => {
       if (active) { setData(result); setLoadError('') }
     }).catch(error => { if (active) setLoadError(error.message) })
     return () => { active = false }
@@ -168,15 +169,17 @@ function App({ logout }: { logout?: () => void }) {
 
   const page = PAGES[view]
   const refresh = () => setRevision(value => value + 1)
+  const openActivity = (id: number) => setDetail({ id })
+  const ready = filters && example !== null && status
   const overview = data && example && demoGoals[data.year] ? { ...data, goal: demoGoals[data.year] } : data
-  const annual = filters && example !== null
-    ? <AnnualSummary filters={filters} set={adjust} example={example} revision={revision} dark={dark} />
+  const annual = filters && example !== null && status
+    ? <AnnualSummary filters={filters} set={adjust} example={example} revision={revision} dark={dark} today={example ? '2025-12-31' : status.today} />
     : null
   const panels: Record<Panel, ReactNode> = {
-    evolution: <Evolution data={comparison} dark={dark} metric={metric} setMetric={setMetric} mode={filters?.mode || 'year'} table={view === 'compare'} />,
+    evolution: <Evolution data={comparison} dark={dark} metric={metric} setMetric={setMetric} mode={filters?.mode || 'year'} />,
     goal: <GoalPanel data={overview} edit={() => setGoal(true)} />,
     annual,
-    recent: <Recent data={data} seeAll={() => navigate('activities')} open={setDetail} />,
+    recent: <Recent data={data} seeAll={() => navigate('activities')} open={openActivity} />,
     terrain: <Terrain data={data} choose={surface => { adjust({ surface }); navigate('compare') }} />,
   }
   const link = (target: View) => {
@@ -196,12 +199,13 @@ function App({ logout }: { logout?: () => void }) {
     {logout && <button className="icon-btn theme-toggle" aria-label="Cerrar sesión" title="Cerrar sesión"
       onClick={logout}><LogOut size={17} /></button>}
   </>
+  const desktopControls = <div className="desktop-actions">{displayControls}</div>
 
   return <div className="app-shell">
     {menu && <button className="mobile-backdrop" onClick={() => setMenu(false)} aria-label="Cerrar navegación" />}
     <aside className={`sidebar${menu ? ' open' : ''}`}>
       <a className="brand" href="#" onClick={event => { event.preventDefault(); navigate('desk') }} aria-label="runlab, escritorio">
-        <img src="/runlab.svg" alt="" width="38" height="38" /><span>run<span>lab</span></span>
+        <img src="/runlab.svg" alt="" width="38" height="38" /><span>runlab</span>
       </a>
       <nav aria-label="Navegación principal">
         {NAV.map(group => <div key={group.label} className="nav-group"><h2>{group.label}</h2>{group.links.map(link)}</div>)}
@@ -220,22 +224,20 @@ function App({ logout }: { logout?: () => void }) {
         <div className="top-actions">{displayControls}</div>
       </header>
       <main className="main-content">
-        <div className="page-heading">
-          <div><h1>{page.title}</h1>{page.subtitle && <p>{page.subtitle}</p>}</div>
-          <div className="page-actions">
+        {(view !== 'races' || !ready) && <PageHeading title={page.title} subtitle={page.subtitle} actions={<>
             {view === 'desk' && <button className={`btn${editing ? ' active-btn' : ''}`} onClick={() => setEditing(!editing)}>
               {editing ? <Check size={16} /> : <SlidersHorizontal size={16} />}<span>{editing ? 'Listo' : 'Personalizar'}</span>
             </button>}
             {isAnalysis && <a className="btn export-button" href={filterQuery && comparison ? '/api/export?' + filterQuery : undefined}
               aria-disabled={!comparison}><ArrowDownToLine size={16} /><span>Exportar</span></a>}
-            <div className="desktop-actions">{displayControls}</div>
-          </div>
-        </div>
+            {desktopControls}
+        </>} />}
         {loadError && <Notice message={loadError} error />}
         {!filters || example === null || !status ? !loadError && <div className="loading-view"><Activity size={21} /> Cargando RunLab…</div> : <>
           {isAnalysis && <>
             <PeriodToolbar filters={filters} set={adjust} advanced={view === 'compare'} years={data?.years || []} />
             {compareError && <Notice message={compareError} error />}
+            {comparison?.week_aligned && <Notice message="El año comparado tiene 52 semanas ISO. Se usa la semana de lunes a domingo más cercana a la misma fecha." />}
             {view === 'desk' && status.count === 0 && !example && <section className="card onboarding">
               <Empty icon={<Footprints size={22} />} title="Tu historial empieza aquí"
                 note="Conecta Garmin o importa tus archivos para ver la evolución de tus carreras."
@@ -255,13 +257,15 @@ function App({ logout }: { logout?: () => void }) {
               <section className="card widget widget-evolution standalone">{panels.evolution}</section>
             </div>}
           </>}
-          {view === 'activities' && <History key={String(example)} revision={revision} example={example} open={setDetail} />}
+          {view === 'activities' && <History key={String(example)} revision={revision} example={example} open={openActivity} />}
           {view === 'calendar' && <CalendarView key={String(example)} initial={example ? '2025-12-31' : status.today}
-            revision={revision} example={example} open={setDetail} />}
-          {view === 'races' && <Races example={example} revision={revision} open={setDetail} />}
-          {view === 'records' && <Records example={example} revision={revision} dark={dark} lastSync={status.last_sync} open={setDetail} />}
+            revision={revision} example={example} open={openActivity} />}
+          {view === 'races' && <Races key={String(example)} title={page.title} subtitle={page.subtitle} controls={desktopControls}
+            example={example} revision={revision} open={openActivity} add={id => setDetail({ id, markRace: true })}
+            configure={() => navigate('settings')} distanceTolerance={status.competition_distance_tolerance} />}
+          {view === 'records' && <Records example={example} revision={revision} dark={dark} lastSync={status.last_sync} open={openActivity} />}
           {view === 'vo2' && <Vo2Max key={String(example)} example={example} revision={revision} dark={dark} garmin={status.garmin}
-            openActivity={setDetail} openSettings={() => navigate('settings')} />}
+            openActivity={openActivity} openSettings={() => navigate('settings')} />}
           {view === 'settings' && <SettingsView status={status} example={example} toggleExample={() => useDataSource(!example)} refresh={refresh} goDesk={() => navigate('desk')} activateReal={() => useDataSource(false)} />}
           {goal && <GoalEditor year={filters.year} value={overview?.goal ?? null} example={example} close={() => setGoal(false)} save={async km => {
             if (example) setDemoGoals(current => ({ ...current, [filters.year]: km }))
@@ -270,7 +274,7 @@ function App({ logout }: { logout?: () => void }) {
               refresh()
             }
           }} />}
-          {detail !== null && <RunDetail key={detail} id={detail} example={example} dark={dark}
+          {detail !== null && <RunDetail key={detail.id} id={detail.id} example={example} dark={dark} markRace={detail.markRace}
             close={() => setDetail(null)} refresh={refresh} />}
         </>}
       </main>

@@ -6,6 +6,9 @@ from .importers import RECORDS
 
 MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
 DAY = timedelta(days=1)
+RACE_RECORD_TOLERANCE = 0.01
+TRAINING_RECORD_TOLERANCE = 0.002
+COMPETITION_COMPARISON_TOLERANCE = 0.02
 
 
 def shift_year(day, year):
@@ -17,6 +20,8 @@ def month_after(day):
 
 
 def windows(mode, year, versus, anchor, start=None, end=None, compare_start=None, compare_end=None):
+    if year == versus and (mode != "custom" or not compare_start or not compare_end):
+        raise ValueError("Elige dos años distintos para comparar.")
     if mode == "custom":
         if not start or not end:
             raise ValueError("Indica las dos fechas del periodo.")
@@ -29,7 +34,7 @@ def windows(mode, year, versus, anchor, start=None, end=None, compare_start=None
         point = shift_year(anchor, year)
         if mode in {"year", "ytd"}:
             a = date(year, 1, 1)
-            b = point if mode == "ytd" else date(year, 12, 31)
+            b = point if mode == "ytd" or year == anchor.year else date(year, 12, 31)
         elif mode == "quarter":
             a = date(year, (point.month - 1) // 3 * 3 + 1, 1)
             b = month_after(month_after(month_after(a))) - DAY
@@ -46,7 +51,9 @@ def windows(mode, year, versus, anchor, start=None, end=None, compare_start=None
             try:
                 c = date.fromisocalendar(comparison_iso_year, week, 1)
             except ValueError:
-                c = date.fromisocalendar(comparison_iso_year, 52, 1)
+                # Align to the Monday nearest the equivalent calendar date.
+                equivalent = shift_year(a, a.year + versus - year)
+                c = equivalent + ((3 - equivalent.weekday()) % 7 - 3) * DAY
             d = c + DAY * 6
         else:
             c, d = shift_year(a, versus), shift_year(b, versus)
@@ -54,15 +61,22 @@ def windows(mode, year, versus, anchor, start=None, end=None, compare_start=None
                 d = month_after(c) - DAY
     if a > b or c > d or (b - a).days > 3653 or (d - c).days > 3653:
         raise ValueError("Selecciona periodos válidos de hasta diez años.")
+    if (a, b) == (c, d):
+        raise ValueError("Elige dos periodos distintos para comparar.")
     return a, b, c, d
 
 
-def summary(runs):
+def summary(runs, days=None):
     meters = sum(run["distance"] for run in runs)
     seconds = sum(run["seconds"] for run in runs)
     elevations = [run["elevation"] for run in runs if run["elevation"] is not None]
-    return {"km": meters / 1000, "seconds": seconds, "pace": seconds * 1000 / meters if meters else None,
-            "elevation": sum(elevations) if elevations else None, "count": len(runs)}
+    elevation = sum(elevations) if elevations else None
+    result = {"km": meters / 1000, "seconds": seconds, "pace": seconds * 1000 / meters if meters else None,
+              "elevation": elevation, "count": len(runs)}
+    if days:
+        result.update(days=days, km_per_week=meters / 1000 / days * 7, count_per_week=len(runs) / days * 7,
+                      elevation_per_week=elevation / days * 7 if elevation is not None else None)
+    return result
 
 
 def yearly_distance(runs, cutoff=None, surface=None, tag=None):
@@ -122,8 +136,12 @@ def comparison(runs, mode, year, versus, anchor, start=None, end=None, compare_s
     step = 7 if span > 35 else 1
     primary = series(left, buckets(a, b, monthly, step))
     secondary = series(right, buckets(c, d, monthly, step))
-    return {"primary": primary, "secondary": secondary, "total": summary(left), "previous": summary(right),
-            "start": a, "end": b, "compare_start": c, "compare_end": d}
+    week_aligned = mode == "week" and a.isocalendar().week == 53 and c.isocalendar().week != 53
+    same_date = mode == "ytd" or (mode == "year" and b != date(year, 12, 31))
+    return {"primary": primary, "secondary": secondary, "total": summary(left, (b - a).days + 1),
+            "previous": summary(right, (d - c).days + 1),
+            "start": a, "end": b, "compare_start": c, "compare_end": d,
+            "same_date": same_date, "week_aligned": week_aligned}
 
 
 def record_progressions(runs):
@@ -134,7 +152,8 @@ def record_progressions(runs):
         milestones = []
         for run in chronological:
             segment = run["bests"].get(str(meters))
-            full = abs(run["distance"] - meters) <= 0.002 * meters and (run["race"] or run["distance"] >= meters)
+            tolerance = RACE_RECORD_TOLERANCE if run["race"] else TRAINING_RECORD_TOLERANCE
+            full = abs(run["distance"] - meters) <= tolerance * meters and (run["race"] or run["distance"] >= meters)
             if segment and (not full or segment <= run["seconds"]):
                 seconds, method = segment, "Parcial Garmin"
             elif full:
