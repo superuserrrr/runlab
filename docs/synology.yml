@@ -1,0 +1,34 @@
+services:
+  runlab:
+    image: runlab:0.2.0
+    pull_policy: never
+    restart: unless-stopped
+    ports:
+      - target: 3000
+        published: '3000'
+        # Sustituye la IP de ejemplo por la IP local del NAS.
+        host_ip: &nas_ip '192.168.1.50'
+    environment:
+      RUNLAB_BIND: *nas_ip
+      # Escribe tu contraseña entre las comillas.
+      RUNLAB_PASSWORD: ''
+      RUNLAB_TIMEZONE: Europe/Madrid
+      RUNLAB_SYNC_MINUTES: '0'
+    volumes:
+      - runlab-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=256m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ['CMD', 'python', '-c', "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/api/ping', timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  runlab-data:

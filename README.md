@@ -4,6 +4,8 @@
 
 Escritorio privado y autogestionado para analizar el histórico de running. React, TypeScript y Apache ECharts en la interfaz. FastAPI y SQLite en el servidor. La aplicación se sirve desde un único contenedor y sus recursos se incluyen en la imagen.
 
+[Web de RunLab, demo e instalación](https://superuserrrr.github.io/runlab/)
+
 ## Capturas
 
 En **Competiciones**, RunLab agrupa las ediciones de una misma cursa. Puedes buscar por nombre, filtrar por distancia, superficie y año, y exportar el resultado a CSV. Las capturas muestran los datos de demostración incluidos con la aplicación.
