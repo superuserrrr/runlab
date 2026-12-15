@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+garmin-personal.key
+.venv/
+node_modules/
+dist/
+*.tsbuildinfo
+__pycache__/
+.pytest_cache/
+data/
+backups/
+*.sqlite*

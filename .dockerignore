@@ -1,0 +1,11 @@
+.git
+.venv
+.env
+.env.*
+garmin-personal.key
+data
+backups
+**/__pycache__
+frontend/node_modules
+frontend/dist
+frontend/*.tsbuildinfo

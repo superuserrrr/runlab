@@ -1,0 +1,30 @@
+services:
+  runlab:
+    build: .
+    image: runlab:0.1.0
+    restart: unless-stopped
+    ports:
+      - "${RUNLAB_BIND:-127.0.0.1}:${RUNLAB_PORT:-3000}:3000"
+    environment:
+      RUNLAB_BIND: ${RUNLAB_BIND:-127.0.0.1}
+      RUNLAB_TIMEZONE: ${RUNLAB_TIMEZONE:-Europe/Madrid}
+      RUNLAB_PASSWORD: ${RUNLAB_PASSWORD:-}
+      RUNLAB_SYNC_MINUTES: ${RUNLAB_SYNC_MINUTES:-0}
+      GARMIN_PERSONAL_API_KEY: ${GARMIN_PERSONAL_API_KEY:-}
+    volumes:
+      - runlab-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=256m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/api/ping', timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+volumes:
+  runlab-data:
