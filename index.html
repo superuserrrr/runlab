@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="RunLab es un escritorio gratuito para analizar tus carreras de Garmin. Compáralas por año, revisa tus competiciones e instálalo en Docker o Synology DS224+.">
+  <meta name="theme-color" content="#121214">
+  <title>RunLab · Tu historia, kilómetro a kilómetro</title>
+  <link rel="icon" type="image/svg+xml" href="runlab.svg">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <a class="skip" href="#contenido">Saltar al contenido</a>
+  <header class="top wrap">
+    <a class="brand" href="./" aria-label="Inicio de RunLab"><img src="runlab.svg" alt="" width="30" height="30">runlab</a>
+    <nav aria-label="Navegación principal">
+      <a href="#demo">Demo</a><a href="#instalar">Instalar</a><a href="#opinar">Opinar</a>
+    </nav>
+    <a class="repo" href="https://github.com/superuserrrr/runlab">GitHub <span aria-hidden="true">→</span></a>
+  </header>
+  <main id="contenido">
+    <section class="hero wrap" aria-labelledby="titulo">
+      <div class="intro">
+        <p class="availability"><span aria-hidden="true"></span> Gratis para Docker y Synology</p>
+        <h1 id="titulo">Tu historia,<br><em>kilómetro a kilómetro.</em></h1>
+        <p class="lead">Descubre cómo has mejorado con tus datos de Garmin Connect. Compara tus temporadas, revisa las ediciones de tus cursas y consulta tus récords desde tu propio servidor.</p>
+        <div class="actions">
+          <a class="button primary" href="#instalar">Instalar gratis <span aria-hidden="true">↓</span></a>
+          <a class="button secondary" href="#demo">Ver demo <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+      <div id="demo" class="showcase">
+        <details>
+          <summary class="demo-control">
+            <span class="play" aria-hidden="true"></span><span class="play-text">Reproducir demo</span><span class="pause-text">Detener demo</span>
+            <span class="demo-time">9 s</span>
+          </summary>
+          <img class="animation" src="demo.gif" alt="Demo de RunLab. La vista pasa del resumen por año al resumen por meses, filtra las competiciones por distancia y muestra la media móvil del VO₂ máx." width="920" height="618">
+        </details>
+        <img class="poster" src="capturas/comparativas.png" alt="Comparativas de RunLab con barras de distancia anuales y una curva de evolución entre dos años" width="1440" height="1180" fetchpriority="high">
+      </div>
+      <p class="caption">RunLab en funcionamiento con datos de demostración.</p>
+    </section>
+    <section class="section wrap" aria-labelledby="analisis">
+      <h2 id="analisis">Cada carrera cuenta.</h2>
+      <div class="features">
+        <article><h3>Compara tus temporadas</h3><p>Consulta distancia, ritmo y desnivel por mes, año o periodo. Compara lo que llevas de año con el mismo tramo de temporadas anteriores.</p></article>
+        <article><h3>Vuelve a tus cursas</h3><p>Agrupa ediciones de una misma prueba y filtra por distancia o superficie. Consulta tus mejores marcas y compáralas con las anteriores.</p></article>
+        <article><h3>Conserva tu historial</h3><p>Sincroniza tus carreras con Garmin Connect o importa archivos FIT, TCX y CSV. Revisa la evolución de tu VO₂ máx. y guarda copias en tu servidor.</p></article>
+      </div>
+    </section>
+    <section id="instalar" class="section wrap" aria-labelledby="poner-en-marcha">
+      <h2 id="poner-en-marcha">Instálalo en tu equipo.</h2>
+      <p class="section-description">RunLab es gratis, sin suscripciones ni publicidad. Tú eliges dónde guardar tus carreras.</p>
+      <div class="install-options">
+        <article class="install-card synology">
+          <h3>Synology DS224+</h3>
+          <p>La imagen <code>linux/amd64</code> está preparada para el DS224+. Cárgala en Container Manager y ejecuta RunLab en la red local del NAS.</p>
+          <ol><li>Instala <strong>Container Manager</strong> desde el Centro de paquetes de DSM.</li><li>En <strong>Imagen → Agregar desde archivo</strong>, importa el <code>.tar</code> del ZIP.</li><li>Edita la IP y la contraseña en el YAML, carga el archivo en <strong>Proyecto → Crear</strong> y abre <code>http://IP-DEL-NAS:3000</code> en tu red local. El ZIP incluye la guía para actualizar un proyecto existente.</li></ol>
+          <div class="card-actions">
+            <a class="button primary" href="https://github.com/superuserrrr/runlab/releases/tag/v0.2.0">Descarga para Synology <span aria-hidden="true">→</span></a>
+            <a class="text-link" href="synology.yml" download>Descargar YAML</a>
+          </div>
+        </article>
+        <article class="install-card">
+          <h3>Docker Compose</h3>
+          <p>Arranca RunLab en un equipo compatible con Docker. El historial y los ajustes se guardan en un volumen persistente.</p>
+          <pre aria-label="Comandos de instalación"><code>git clone https://github.com/superuserrrr/runlab.git
+cd runlab
+cp .env.example .env
+docker compose up -d --build</code></pre>
+          <div class="card-actions"><a class="text-link" href="https://github.com/superuserrrr/runlab#inicio-con-docker-compose">Abrir guía de Docker <span aria-hidden="true">→</span></a></div>
+        </article>
+      </div>
+    </section>
+    <section id="opinar" class="section wrap" aria-labelledby="feedback">
+      <div class="opinion">
+        <div><h2 id="feedback">¿Qué tal te ha ido?</h2><p>Si RunLab te resulta útil, puedes dejar un comentario o una valoración en GitHub. Las opiniones son públicas y se envían desde tu cuenta de GitHub.</p></div>
+        <div class="feedback-actions">
+          <div class="ratings" role="group" aria-label="Valorar RunLab del 1 al 5">
+            <a href="https://github.com/superuserrrr/runlab/issues/new?title=Valoraci%C3%B3n%20de%20RunLab%20%C2%B7%201%2F5&amp;body=Mi%20valoraci%C3%B3n%3A%201%20de%205.%0A%0AMi%20experiencia%3A%20" aria-label="Valorar con 1 de 5 estrellas">1<span aria-hidden="true">★</span></a>
+            <a href="https://github.com/superuserrrr/runlab/issues/new?title=Valoraci%C3%B3n%20de%20RunLab%20%C2%B7%202%2F5&amp;body=Mi%20valoraci%C3%B3n%3A%202%20de%205.%0A%0AMi%20experiencia%3A%20" aria-label="Valorar con 2 de 5 estrellas">2<span aria-hidden="true">★</span></a>
+            <a href="https://github.com/superuserrrr/runlab/issues/new?title=Valoraci%C3%B3n%20de%20RunLab%20%C2%B7%203%2F5&amp;body=Mi%20valoraci%C3%B3n%3A%203%20de%205.%0A%0AMi%20experiencia%3A%20" aria-label="Valorar con 3 de 5 estrellas">3<span aria-hidden="true">★</span></a>
+            <a href="https://github.com/superuserrrr/runlab/issues/new?title=Valoraci%C3%B3n%20de%20RunLab%20%C2%B7%204%2F5&amp;body=Mi%20valoraci%C3%B3n%3A%204%20de%205.%0A%0AMi%20experiencia%3A%20" aria-label="Valorar con 4 de 5 estrellas">4<span aria-hidden="true">★</span></a>
+            <a href="https://github.com/superuserrrr/runlab/issues/new?title=Valoraci%C3%B3n%20de%20RunLab%20%C2%B7%205%2F5&amp;body=Mi%20valoraci%C3%B3n%3A%205%20de%205.%0A%0AMi%20experiencia%3A%20" aria-label="Valorar con 5 de 5 estrellas">5<span aria-hidden="true">★</span></a>
+          </div>
+          <a class="text-link" href="https://github.com/superuserrrr/runlab/issues/new?title=Comentario%20sobre%20RunLab&amp;body=Mi%20experiencia%20con%20RunLab%3A%20">Dejar un comentario <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="foot wrap"><span>RunLab</span><a href="https://github.com/superuserrrr/runlab">Código en GitHub <span aria-hidden="true">→</span></a></footer>
+</body>
+</html>
