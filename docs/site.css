@@ -72,7 +72,7 @@ pre { margin-block: 15px 20px; padding: 13px; overflow-x: auto; border: 1px soli
 .ratings a { display: flex; justify-content: center; align-items: center; gap: 3px; width: 41px; min-height: 38px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
 .ratings a:hover { background: #ff9a7918; border-color: var(--accent); }
 .ratings span { color: var(--accent); }
-.foot { display: flex; justify-content: space-between; align-items: center; min-height: 76px; color: var(--muted); font-size: 13px; }
+.foot { display: flex; flex-wrap: wrap; gap: 8px 18px; justify-content: space-between; align-items: center; min-height: 76px; padding-block: 16px; color: var(--muted); font-size: 13px; }
 @media (max-width: 760px) {
   .wrap { width: calc(100% - 36px); }
   .features, .install-options { grid-template-columns: 1fr; }
