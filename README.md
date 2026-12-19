@@ -64,8 +64,8 @@ El ZIP de actualización incluye una imagen `linux/amd64` para **Container Manag
 Para construir la imagen en otro equipo y cargarla en el NAS, usa estos comandos.
 
 ```sh
-docker buildx build --platform linux/amd64 --load -t runlab:0.2.0 .
-docker save runlab:0.2.0 -o runlab-0.2.0-amd64.tar
+docker buildx build --platform linux/amd64 --load -t runlab:0.2.1 .
+docker save runlab:0.2.1 -o runlab-0.2.1-amd64.tar
 ```
 
 El volumen `runlab-data` conserva la base SQLite y la clave local entre actualizaciones. Para una instalación desde el código fuente, usa el `compose.yml` del repositorio y sigue los pasos de Docker Compose anteriores.
@@ -100,4 +100,6 @@ El escritorio comienza vacío y ofrece una vista de demostración identificada c
 
 El año en curso se compara hasta el mismo día y mes del año de referencia, con ajuste al último día de febrero cuando corresponde. Si falta la semana ISO 53, RunLab indica que compara la semana de lunes a domingo más cercana a la misma fecha. Cuando el periodo más largo supera al corto en más de un 10 %, las tarjetas comparan distancia, carreras y desnivel por semana y muestran también los totales. El ritmo agregado se calcula con el tiempo y la distancia totales.
 
-Para récords de una actividad completa, la tolerancia de distancia es del 1 % en actividades marcadas como competición y del 0,2 % en entrenamientos que alcanzaron la distancia. Los parciales de Garmin ya corresponden a una distancia concreta. Al comparar dos ediciones de una competición, la tolerancia es del 2 % respecto a la edición anterior.
+En **Competiciones** puedes filtrar por los tramos medidos o por distancias estándar con un margen del ±1 %. Así, 9,98 km y 10,02 km aparecen al elegir **10 km**. La tabla, el resumen y el CSV usan la distancia registrada.
+
+Para los récords de actividad completa, ese mismo margen del ±1 % se aplica a las actividades marcadas como competición. En un entrenamiento, la distancia registrada debe alcanzar el objetivo y puede superarlo hasta un 0,5 %. El récord de actividad completa usa el tiempo total registrado. Los parciales de Garmin corresponden a su distancia concreta. Al comparar dos ediciones de una competición, la tolerancia es del 2 % respecto a la edición anterior.

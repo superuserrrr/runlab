@@ -262,7 +262,8 @@ function App({ logout }: { logout?: () => void }) {
             revision={revision} example={example} open={openActivity} />}
           {view === 'races' && <Races key={String(example)} title={page.title} subtitle={page.subtitle} controls={desktopControls}
             example={example} revision={revision} open={openActivity} add={id => setDetail({ id, markRace: true })}
-            configure={() => navigate('settings')} distanceTolerance={status.competition_distance_tolerance} />}
+            configure={() => navigate('settings')} distanceTolerance={status.competition_distance_tolerance}
+            standardDistances={status.competition_distances ?? []} />}
           {view === 'records' && <Records example={example} revision={revision} dark={dark} lastSync={status.last_sync} open={openActivity} />}
           {view === 'vo2' && <Vo2Max key={String(example)} example={example} revision={revision} dark={dark} garmin={status.garmin}
             openActivity={openActivity} openSettings={() => navigate('settings')} />}

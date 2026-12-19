@@ -7,8 +7,14 @@ from .importers import RECORDS
 MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
 DAY = timedelta(days=1)
 RACE_RECORD_TOLERANCE = 0.01
-TRAINING_RECORD_TOLERANCE = 0.002
+TRAINING_OVERSHOOT_TOLERANCE = 0.005
 COMPETITION_COMPARISON_TOLERANCE = 0.02
+COMPETITION_DISTANCES = tuple(
+    {"meters": meters, "label": label,
+     "minimum": meters - meters * RACE_RECORD_TOLERANCE,
+     "maximum": meters + meters * RACE_RECORD_TOLERANCE}
+    for meters, label in RECORDS.items()
+)
 
 
 def shift_year(day, year):
@@ -147,13 +153,16 @@ def comparison(runs, mode, year, versus, anchor, start=None, end=None, compare_s
 def record_progressions(runs):
     chronological = sorted(runs, key=lambda run: (run["started"], run["id"]))
     output = []
-    for meters, label in RECORDS.items():
+    for target in COMPETITION_DISTANCES:
+        meters = target["meters"]
+        minimum, maximum = target["minimum"], target["maximum"]
+        training_maximum = meters + meters * TRAINING_OVERSHOOT_TOLERANCE
         best = None
         milestones = []
         for run in chronological:
             segment = run["bests"].get(str(meters))
-            tolerance = RACE_RECORD_TOLERANCE if run["race"] else TRAINING_RECORD_TOLERANCE
-            full = abs(run["distance"] - meters) <= tolerance * meters and (run["race"] or run["distance"] >= meters)
+            distance = run["distance"]
+            full = minimum <= distance <= maximum if run["race"] else meters <= distance <= training_maximum
             if segment and (not full or segment <= run["seconds"]):
                 seconds, method = segment, "Parcial Garmin"
             elif full:
@@ -162,7 +171,7 @@ def record_progressions(runs):
                 continue
             if best and seconds > best["seconds"]:
                 continue
-            entry = {"distance": meters, "label": label, "seconds": seconds, "method": method,
+            entry = {"distance": meters, "label": target["label"], "seconds": seconds, "method": method,
                      "id": run["id"], "name": run["name"], "started": run["started"], "surface": run["surface"]}
             if best is None or seconds < best["seconds"]:
                 milestones.append(entry)

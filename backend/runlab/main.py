@@ -118,7 +118,8 @@ def status():
         garmin_verified = store.setting(conn, "garmin_verified")
     return {"today": store.today(), "count": count, "last_sync": last_sync, "last_import": last_import,
             "garmin": bool(garmin.key()), "garmin_managed": garmin.managed_key(), "garmin_verified": garmin_verified,
-            "preview_demo": PREVIEW_DEMO, "competition_distance_tolerance": analytics.COMPETITION_COMPARISON_TOLERANCE}
+            "preview_demo": PREVIEW_DEMO, "competition_distance_tolerance": analytics.COMPETITION_COMPARISON_TOLERANCE,
+            "competition_distances": analytics.COMPETITION_DISTANCES}
 
 
 class ComparisonQuery(BaseModel):

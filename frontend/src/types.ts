@@ -110,6 +110,13 @@ export interface Overview {
   records: RecordEntry[]
 }
 
+export interface CompetitionDistance {
+  meters: number
+  label: string
+  minimum: number
+  maximum: number
+}
+
 export interface ServerStatus {
   today: string
   count: number
@@ -120,6 +127,7 @@ export interface ServerStatus {
   garmin_verified: string | null
   preview_demo: boolean
   competition_distance_tolerance: number
+  competition_distances?: CompetitionDistance[]
 }
 
 export interface Changed {

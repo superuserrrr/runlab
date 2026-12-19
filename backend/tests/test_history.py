@@ -254,6 +254,36 @@ class HistoryTest(unittest.TestCase):
             self.assertEqual(client.get("/api/overview").json()["records"], [best])
             self.assertEqual(client.get("/api/overview?include_records=false").json()["records"], [])
 
+    def test_training_record_accepts_up_to_half_a_percent_extra_distance(self):
+        training = {"id": 1, "name": "Rodaje de prueba", "started": "2025-08-31T10:30:00",
+                    "surface": "asfalto", "seconds": 2700.4, "race": False, "bests": {}}
+        for distance in (10000, 10030, 10050):
+            with self.subTest(distance=distance):
+                record, = analytics.records([{**training, "distance": distance}])
+                self.assertEqual((record["distance"], record["seconds"], record["method"]),
+                                 (10000, 2700.4, "Actividad completa"))
+        for distance in (9980, 10050.01):
+            with self.subTest(distance=distance):
+                self.assertEqual(analytics.records([{**training, "distance": distance}]), [])
+        record, = analytics.records([{**training, "distance": 10030, "bests": {"10000": 2690.2}}])
+        self.assertEqual((record["seconds"], record["method"]), (2690.2, "Parcial Garmin"))
+
+    def test_race_record_and_filter_share_inclusive_distance_bounds(self):
+        race = {"id": 1, "name": "Cursa de prueba", "started": "2025-08-31T10:30:00",
+                "surface": "asfalto", "seconds": 2400.2, "race": True, "bests": {}}
+        with TestClient(app) as client:
+            status = client.get("/api/status").json()
+        bounds = next(target for target in status["competition_distances"] if target["meters"] == 10000)
+        self.assertEqual((bounds["minimum"], bounds["maximum"]), (9900, 10100))
+        self.assertEqual(status["competition_distance_tolerance"], 0.02)
+        for distance in (9900, 9980, 10020, 10100):
+            with self.subTest(distance=distance):
+                record, = analytics.records([{**race, "distance": distance}])
+                self.assertEqual((record["distance"], record["seconds"]), (10000, 2400.2))
+        for distance in (9899.99, 10100.01):
+            with self.subTest(distance=distance):
+                self.assertEqual(analytics.records([{**race, "distance": distance}]), [])
+
     def test_garmin_retries_one_transient_network_failure(self):
         attempts = 0
 

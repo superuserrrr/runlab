@@ -208,3 +208,32 @@ test('Configuración muestra la versión instalada de RunLab', async () => {
     await page.getByText(`RunLab · Versión ${version}`, { exact: true }).waitFor()
   } finally { await page.close() }
 })
+
+test('Competiciones filtra por distancia estándar y muestra la distancia medida por GPS', async () => {
+  const page = await browser.newPage({ reducedMotion: 'reduce' })
+  try {
+    const file = Buffer.from('Activity Type,Date,Title,Distance,Time,Event Type\n' +
+      'Running,2025-04-19 10:00:00,Cursa GPS del Puerto 2025,9.98,00:47:00,Race\n' +
+      'Running,2026-04-18 10:00:00,Cursa GPS del Puerto 2026,10.02,00:43:00,Race\n' +
+      'Running,2026-02-02 10:00:00,Cursa GPS del Parque,5.04,00:26:00,Race\n' +
+      'Running,2026-10-12 10:00:00,Mitja GPS de la Ribera,21.2,01:50:00,Race\n')
+    const result = await page.request.post(url + '/api/import', {
+      multipart: { files: { name: 'distancias-gps.csv', mimeType: 'text/csv', buffer: file } },
+    })
+    assert.equal(result.status(), 200)
+    assert.equal((await result.json()).added, 4)
+    await page.addInitScript(() => localStorage.setItem('runlab-example', 'false'))
+    await page.goto(url + '/#races')
+    await page.getByRole('searchbox', { name: 'Buscar competiciones' }).fill('GPS')
+    const distance = page.getByLabel('Distancia de las competiciones')
+    const table = page.getByRole('table', { name: 'Resultados de competiciones' })
+    const measured = table.locator('td[data-label="Distancia"]')
+    await distance.selectOption({ label: '10 km' })
+    await table.getByText('2 ediciones', { exact: true }).waitFor()
+    assert.deepEqual(await measured.allTextContents(), ['10,02 km', '9,98 km'])
+    await distance.selectOption({ label: '5 km' })
+    assert.deepEqual(await measured.allTextContents(), ['5,04 km'])
+    await distance.selectOption({ label: 'Media maratón' })
+    assert.deepEqual(await measured.allTextContents(), ['21,20 km'])
+  } finally { await page.close() }
+})

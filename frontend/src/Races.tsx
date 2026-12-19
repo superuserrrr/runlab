@@ -4,7 +4,7 @@ import {
   List, PanelsTopLeft, Plus, Search, Trophy,
 } from 'lucide-react'
 import { Empty, Notice, PageHeading, RunLine } from './Dashboard'
-import { api, day, num, pace, surfaces, time, type RecordEntry, type RecordProgression, type Run, type Surface } from './types'
+import { api, day, num, pace, surfaces, time, type CompetitionDistance, type RecordEntry, type RecordProgression, type Run, type Surface } from './types'
 import { Dialog } from './Views'
 
 const dateStyle: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }
@@ -142,9 +142,9 @@ function RaceRow({ edition, open }: { edition: Edition; open: (id: number) => vo
   </tr>
 }
 
-export function Races({ title, subtitle, controls, example, revision, open, add, configure, distanceTolerance }: {
+export function Races({ title, subtitle, controls, example, revision, open, add, configure, distanceTolerance, standardDistances }: {
   title: string; subtitle: string; controls: ReactNode; example: boolean; revision: number; open: (id: number) => void;
-  add: (id: number) => void; configure: () => void; distanceTolerance: number
+  add: (id: number) => void; configure: () => void; distanceTolerance: number; standardDistances: CompetitionDistance[]
 }) {
   const [runs, setRuns] = useState<Run[]>()
   const [records, setRecords] = useState<RecordEntry[]>([])
@@ -179,10 +179,12 @@ export function Races({ title, subtitle, controls, example, revision, open, add,
   const years = [...new Set(editions.map(({ run }) => run.started.slice(0, 4)))]
   const currentYear = years.includes(year) ? year : ''
   const distanceFilter = distanceOptions.find(option => option.key === distance)
+  const standardDistance = standardDistances.find(option => String(option.meters) === distance)
   const searchTerms = searchText(search.trim()).split(/\s+/).filter(Boolean)
   const visible = editions.filter(({ run }) => {
     if ((surface && run.surface !== surface) || (currentYear && !run.started.startsWith(currentYear))) return false
     if (distanceFilter && !distanceFilter.matches(run.distance)) return false
+    if (standardDistance && (run.distance < standardDistance.minimum || run.distance > standardDistance.maximum)) return false
     if (!searchTerms.length) return true
     const names = searchText(`${run.name} ${competition(run)}`)
     return searchTerms.every(term => names.includes(term))
@@ -234,7 +236,12 @@ export function Races({ title, subtitle, controls, example, revision, open, add,
           <label className="select-shell race-distance-filter">
             <select aria-label="Distancia de las competiciones" value={distance} onChange={event => setDistance(event.target.value)}>
               <option value="">Distancia · Todas</option>
-              {distanceOptions.map(option => <option value={option.key} key={option.key}>{option.name}</option>)}
+              <optgroup label="Tramos medidos">
+                {distanceOptions.map(option => <option value={option.key} key={option.key}>{option.name}</option>)}
+              </optgroup>
+              {standardDistances.length > 0 && <optgroup label="Distancias estándar">
+                {standardDistances.map(option => <option value={option.meters} key={option.meters}>{option.label}</option>)}
+              </optgroup>}
             </select>
             <ChevronDown size={13} aria-hidden="true" />
           </label>
