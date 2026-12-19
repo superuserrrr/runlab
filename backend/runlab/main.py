@@ -32,16 +32,22 @@ Period = Literal["year", "ytd", "quarter", "month", "week", "custom"]
 Tag = Literal["race", "barefoot"]
 LOG = logging.getLogger("runlab")
 PREVIEW_DEMO = os.getenv("RUNLAB_PREVIEW_DEMO") == "1"
+HTML_CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+    "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+)
 
 
 async def scheduled_sync(minutes):
     while True:
         await asyncio.sleep(minutes * 60)
-        if garmin.key():
-            try:
+        try:
+            if garmin.key():
                 await asyncio.to_thread(garmin.sync)
-            except garmin.GarminError as exc:
-                LOG.info("Sincronización programada: %s", exc)
+        except garmin.GarminError as exc:
+            LOG.info("Sincronización programada: %s", exc)
+        except Exception:
+            LOG.exception("Error inesperado en la sincronización programada")
 
 
 @asynccontextmanager
@@ -91,6 +97,8 @@ async def access(request: Request, call_next):
     response = await call_next(request)
     if request.url.path.startswith("/api"):
         response.headers["Cache-Control"] = "no-store"
+    if response.headers.get("Content-Type", "").startswith("text/html"):
+        response.headers["Content-Security-Policy"] = HTML_CONTENT_SECURITY_POLICY
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "same-origin"
     response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
@@ -335,6 +343,9 @@ def import_batch(payload):
     except (ValueError, zipfile.BadZipFile, ParseError, DefusedXmlException, fitdecode.FitError, UnicodeError) as exc:
         message = str(exc) if isinstance(exc, ValueError) else "Revisa que los archivos sean exportaciones válidas."
         raise HTTPException(422, message[:250]) from exc
+    except Exception as exc:
+        LOG.exception("Error al leer los archivos de importación")
+        raise HTTPException(422, "No se han podido leer los archivos. Revisa que sean exportaciones válidas.") from exc
     with store.connection() as conn:
         result = store.upsert(conn, batch)
         store.set_setting(conn, "last_import", store.today().isoformat())
@@ -389,6 +400,9 @@ def run_sync_job(full):
     except (OSError, sqlite3.Error):
         LOG.exception("Error al guardar la sincronización")
         job = {"state": "error", "error": "No se han podido guardar las carreras. Revisa el almacenamiento."}
+    except Exception:
+        LOG.exception("Error inesperado en la sincronización")
+        job = {"state": "error", "error": "Error inesperado al sincronizar. Puedes volver a intentarlo."}
     with JOB_LOCK:
         sync_job = job
 

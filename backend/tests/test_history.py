@@ -1,3 +1,4 @@
+import asyncio
 import os
 import tempfile
 import unittest
@@ -7,8 +8,9 @@ from unittest.mock import patch
 
 import httpx
 from fastapi.testclient import TestClient
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from runlab import analytics, auth, garmin, store
+from runlab import analytics, auth, garmin, main, store
 from runlab.main import app
 
 
@@ -157,6 +159,16 @@ class HistoryTest(unittest.TestCase):
                 self.assertEqual(response.status_code, 429)
                 self.assertEqual(response.headers["Retry-After"], str(auth.RETRY_SECONDS))
 
+    def test_https_reverse_proxy_marks_the_session_cookie_secure(self):
+        proxy = "192.0.2.10"
+        proxied_app = ProxyHeadersMiddleware(app, trusted_hosts=proxy)
+        with patch.object(auth, "access", auth.LocalAccess("test-local-password")):
+            with TestClient(proxied_app, client=(proxy, 50000)) as client:
+                response = client.post("/api/auth/login", json={"password": "test-local-password"},
+                                       headers={"X-Forwarded-Proto": "https", "X-Forwarded-For": "198.51.100.20"})
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("Secure", response.headers["Set-Cookie"])
+
     def test_failed_page_leaves_checkpoint_unset(self):
         def handler(request):
             if request.url.path == garmin.TOKEN:
@@ -170,6 +182,45 @@ class HistoryTest(unittest.TestCase):
         with store.connection() as conn:
             self.assertEqual(len(store.runs(conn)), 99)
             self.assertIsNone(store.setting(conn, "sync_day"))
+
+    def test_unexpected_sync_failure_allows_a_retry(self):
+        result = {"added": 1, "updated": 0, "unchanged": 0, "skipped": 0}
+        with (patch.object(main, "sync_job", {"state": "idle"}),
+              patch.object(garmin, "key", return_value="test-key"),
+              patch.object(garmin, "sync", side_effect=[KeyError("internal field"), result]),
+              TestClient(app) as client):
+            with self.assertLogs("runlab", level="ERROR"):
+                self.assertEqual(client.post("/api/sync").status_code, 202)
+            failed = client.get("/api/sync").json()
+            self.assertEqual(failed["state"], "error")
+            self.assertNotIn("internal field", failed["error"])
+            self.assertEqual(client.post("/api/sync").status_code, 202)
+            self.assertEqual(client.get("/api/sync").json(), {"state": "done", "result": result})
+
+    def test_scheduled_sync_continues_after_an_unexpected_failure(self):
+        async def check_schedule():
+            with (patch.object(main.asyncio, "sleep", side_effect=[None, None, asyncio.CancelledError]),
+                  patch.object(garmin, "key", return_value="test-key"),
+                  patch.object(garmin, "sync", side_effect=[KeyError("internal field"), {}]) as sync,
+                  self.assertLogs("runlab", level="ERROR")):
+                with self.assertRaises(asyncio.CancelledError):
+                    await main.scheduled_sync(1)
+                self.assertEqual(sync.call_count, 2)
+
+        asyncio.run(check_schedule())
+
+    def test_unexpected_parser_failure_keeps_the_batch_out_of_the_history(self):
+        files = [("files", (name, b"fixture", "text/csv")) for name in ("one.csv", "two.csv")]
+        parsed_run = garmin.api_run(summary())
+        with TestClient(app) as client:
+            with (patch.object(main, "file_runs", side_effect=[iter([parsed_run]), KeyError("internal field")]),
+                  self.assertLogs("runlab", level="ERROR")):
+                response = client.post("/api/import", files=files)
+            self.assertEqual(response.status_code, 422)
+            self.assertNotIn("internal field", response.json()["detail"])
+            status = client.get("/api/status").json()
+            self.assertEqual(status["count"], 0)
+            self.assertIsNone(status["last_import"])
 
     def test_import_labels_goal_and_backup(self):
         payload = ("Tipo de actividad;Fecha;Título;Distancia;Tiempo;Ascenso total;ID de actividad\n"

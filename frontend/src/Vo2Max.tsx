@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { ArrowUpRight, Cloud, Info, Wind } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, Cloud, Info, Wind } from 'lucide-react'
 import { Empty, Notice } from './Dashboard'
-import { api, day, formatVo2, num, surfaces, vo2Unit, type Vo2Estimate } from './types'
+import { api, day, formatVo2, num, surfaces, vo2Unit, type Surface, type Vo2Estimate } from './types'
 
 const Vo2Chart = lazy(() => import('./Chart').then(module => ({ default: module.Vo2Chart })))
 const periods = [{ months: 3, label: '3 meses' }, { months: 6, label: '6 meses' },
@@ -42,6 +42,7 @@ export function Vo2Max({ example, revision, dark, garmin, openActivity, openSett
   const [history, setHistory] = useState<Vo2Estimate[]>()
   const [error, setError] = useState('')
   const [period, setPeriod] = useState(12)
+  const [surfaceFilter, setSurfaceFilter] = useState<Surface | ''>('')
   const [selection, setSelection] = useState<number>()
   const [visible, setVisible] = useState(6)
   const [rolling, setRolling] = useState(false)
@@ -55,19 +56,40 @@ export function Vo2Max({ example, revision, dark, garmin, openActivity, openSett
     return () => { active = false }
   }, [example, revision])
 
-  const latest = history?.[history.length - 1]
+  const latestInHistory = history?.[history.length - 1]
   const estimates = useMemo(() => {
-    if (!history || !latest || !period) return history || []
-    const cutoff = firstMonth(latest.started, period)
-    return history.filter(estimate => estimate.started >= cutoff)
-  }, [history, latest, period])
+    if (!history || !latestInHistory) return []
+    const cutoff = period ? firstMonth(latestInHistory.started, period) : ''
+    return history.filter(estimate => estimate.started >= cutoff && (!surfaceFilter || estimate.surface === surfaceFilter))
+  }, [history, latestInHistory, period, surfaceFilter])
   if (error) return <Notice message={error} error />
-  if (!latest || !history) return <section className="card detail-card">
+  if (!latestInHistory) return <section className="card detail-card">
     <Empty icon={<Wind size={22} />} title={history ? 'Aún no hay estimaciones de VO₂ máx.' : 'Cargando estimaciones…'}
       note={history ? (garmin
         ? 'Usa Revisar histórico en la configuración de Garmin para recuperar las estimaciones asociadas a tus carreras.'
         : 'Conecta Garmin para importar las estimaciones que tu dispositivo asocia a las carreras.') : undefined}
       action={history && <button className="btn primary" onClick={openSettings}><Cloud size={15} /> Abrir configuración de Garmin</button>} />
+  </section>
+
+  const controls = <div className="vo2-controls">
+    <div className="segments vo2-periods" role="group" aria-label="Periodo del VO₂ máx.">
+      {periods.map(item => <button key={item.months} type="button" className={period === item.months ? 'selected' : ''}
+        aria-pressed={period === item.months} onClick={() => { setPeriod(item.months); setSelection(undefined); setVisible(6) }}>{item.label}</button>)}
+    </div>
+    <label className="select-shell">
+      <select aria-label="Superficie del VO₂ máx." value={surfaceFilter} onChange={event => {
+        setSurfaceFilter(event.target.value as Surface | ''); setSelection(undefined); setVisible(6)
+      }}>
+        <option value="">Todas las superficies</option>
+        {surfaces.map(item => <option key={item.key} value={item.key}>{item.name}</option>)}
+      </select>
+      <ChevronDown size={13} aria-hidden="true" />
+    </label>
+  </div>
+  const latest = estimates[estimates.length - 1]
+  if (!latest) return <section className="card detail-card">
+    <div className="panel-heading vo2-heading"><h2>Evolución del VO₂ máx.</h2>{controls}</div>
+    <Empty icon={<Wind size={22} />} title="Sin estimaciones para estos filtros" note="Elige otro periodo o superficie." />
   </section>
 
   const first = estimates[0]
@@ -77,19 +99,20 @@ export function Vo2Max({ example, revision, dark, garmin, openActivity, openSett
   const trend = trendPerMonth(estimates)
   const selected = estimates.find(estimate => estimate.id === selection) || latest
   const surface = surfaces.find(item => item.key === selected.surface)?.name
-  const source = example ? 'Estimaciones de ejemplo' : 'Estimaciones de Garmin'
+  const scope = surfaces.find(item => item.key === surfaceFilter)?.name ?? 'Todas las superficies'
+  const source = example ? 'Estimaciones de ejemplo' : 'Estimaciones del reloj Garmin'
 
   return <div className="vo2-page">
     <div className="vo2-summary">
       <section className="card vo2-metric vo2-metric-latest">
-        <div><h2>Última estimación</h2><Wind size={18} strokeWidth={1.7} /></div>
+        <div><h2>{example ? 'Última estimación de ejemplo' : 'Última estimación del reloj'}</h2><Wind size={18} strokeWidth={1.7} /></div>
         <strong>{formatVo2(latest.vo2_max)} <small>{vo2Unit}</small></strong>
         <p>{dateLabel(latest.started)}</p>
       </section>
       <section className="card vo2-metric">
         <div><h2>Tendencia mensual</h2></div>
         <strong>{trend !== null ? deltaLabel(trend) : '—'} <small>{vo2Unit} / mes</small></strong>
-        <p>{trend !== null ? 'Regresión lineal por 30 días' : estimates.length < 3
+        <p>{trend !== null ? `Regresión lineal por 30 días · ${scope}` : estimates.length < 3
           ? 'Requiere al menos tres estimaciones' : 'Requiere estimaciones en fechas distintas'}</p>
       </section>
       <section className="card vo2-metric">
@@ -102,10 +125,7 @@ export function Vo2Max({ example, revision, dark, garmin, openActivity, openSett
       <section className="card detail-card vo2-series">
         <div className="panel-heading vo2-heading">
           <div><h2>Evolución del VO₂ máx.</h2><p>{dateLabel(first.started)}{first.id !== latest.id && ` – ${dateLabel(latest.started)}`}</p></div>
-          <div className="segments vo2-periods" role="group" aria-label="Periodo del VO₂ máx.">
-            {periods.map(item => <button key={item.months} type="button" className={period === item.months ? 'selected' : ''}
-              aria-pressed={period === item.months} onClick={() => { setPeriod(item.months); setSelection(undefined); setVisible(6) }}>{item.label}</button>)}
-          </div>
+          {controls}
         </div>
         <div className="chart-legend vo2-legend">
           <span><i className="legend-dot vo2-dot" />{source}</span>
@@ -131,7 +151,7 @@ export function Vo2Max({ example, revision, dark, garmin, openActivity, openSett
         <aside className="card detail-card vo2-method">
           <div className="panel-heading"><h2><Info size={15} /> Qué mide</h2></div>
           <p>El VO₂ máx. expresa el volumen máximo de oxígeno que el cuerpo puede utilizar por minuto y por kilo de masa corporal.</p>
-          <p>{example ? 'Los valores de esta vista son ficticios.' : 'Cada punto es una estimación que Garmin registró en una actividad de carrera.'}</p>
+          <p>{example ? 'Los valores de esta vista son ficticios.' : 'Cada punto es una estimación del reloj que Garmin registró en una carrera. La superficie y las condiciones de la actividad pueden influir en el valor.'}</p>
         </aside>
       </div>
     </div>
@@ -139,7 +159,7 @@ export function Vo2Max({ example, revision, dark, garmin, openActivity, openSett
       <div className="panel-heading"><div><h2>Historial de estimaciones</h2>
         <p>{num(estimates.length)} {estimates.length === 1 ? 'registro' : 'registros'} en el periodo</p></div></div>
       <div className="table-scroll"><table>
-        <thead><tr><th scope="col">Fecha</th><th scope="col">Actividad</th><th scope="col">VO₂ máx. <small>{vo2Unit}</small></th></tr></thead>
+        <thead><tr><th scope="col">Fecha</th><th scope="col">Actividad</th><th scope="col">VO₂ máx. estimado <small>{vo2Unit}</small></th></tr></thead>
         <tbody>{estimates.slice(-visible).reverse().map(estimate => <tr key={estimate.id} className={estimate.id === selected.id ? 'selected' : ''}>
           <td>{dateLabel(estimate.started)}</td>
           <td><button className="text-button" type="button" onClick={() => setSelection(estimate.id)}

@@ -93,6 +93,34 @@ test('VO₂ máx. dibuja curvas y conserva los valores de las estimaciones', asy
   } finally { await page.close() }
 })
 
+test('VO₂ máx. usa solo las estimaciones de la superficie seleccionada', async () => {
+  const page = await browser.newPage({ reducedMotion: 'reduce' })
+  try {
+    await page.addInitScript(() => localStorage.setItem('runlab-example', 'false'))
+    await page.route(/\/api\/vo2-max\?example=false$/, route => route.fulfill({ json: [
+      { id: 1, started: '2026-01-01T10:00:00', name: 'Trail de enero', surface: 'trail', vo2_max: 48 },
+      { id: 2, started: '2026-01-31T10:00:00', name: 'Segundo trail', surface: 'trail', vo2_max: 49 },
+      { id: 3, started: '2026-03-02T10:00:00', name: 'Trail de marzo', surface: 'trail', vo2_max: 50 },
+      { id: 4, started: '2026-03-03T10:00:00', name: 'Rodaje de asfalto', surface: 'asfalto', vo2_max: 52 },
+    ] }))
+    await page.goto(url + '/#vo2')
+    await page.getByText('Estimaciones del reloj Garmin', { exact: true }).waitFor()
+    const filter = page.getByLabel('Superficie del VO₂ máx.')
+    await filter.selectOption('trail')
+    const summary = page.locator('.vo2-summary')
+    await summary.getByText('Regresión lineal por 30 días · Trail', { exact: true }).waitFor()
+    await summary.getByText('+1,0 mL·kg⁻¹·min⁻¹ / mes', { exact: true }).waitFor()
+    await page.locator('.vo2-detail').getByText('Trail de marzo', { exact: true }).waitFor()
+    const values = page.locator('.vo2-history tbody td:last-child')
+    assert.deepEqual(await values.allTextContents(), ['50,0', '49,0', '48,0'])
+    await filter.selectOption('pista')
+    await page.getByText('Sin estimaciones para estos filtros', { exact: true }).waitFor()
+    await filter.selectOption('')
+    await page.getByText('Regresión lineal por 30 días · Todas las superficies', { exact: true }).waitFor()
+    assert.deepEqual(await values.allTextContents(), ['52,0', '50,0', '49,0', '48,0'])
+  } finally { await page.close() }
+})
+
 test('el panel compara el año en curso hasta el mismo día del año anterior', async () => {
   const page = await browser.newPage({ reducedMotion: 'reduce' })
   try {

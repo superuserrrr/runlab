@@ -504,6 +504,7 @@ tr:last-child td { border-bottom-color: transparent }
 .vo2-layout { display: grid; grid-template-columns: minmax(0, 2.45fr) minmax(245px, 1fr); align-items: start; gap: 14px }
 .vo2-side { display: grid; gap: 14px; min-width: 0 }
 .vo2-heading { flex-wrap: wrap; align-items: center }
+.vo2-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100% }
 .vo2-periods { width: auto; flex-shrink: 0 }
 .vo2-periods button { padding-inline: 8px }
 .vo2-legend { padding-top: 2px; gap: 12px }

@@ -32,11 +32,13 @@ RunLab consulta la [API personal oficial](https://developer.garmin.com/gc-develo
 
 **Comprobar conexión** comprueba que la clave sigue activa y que Garmin permite consultar carreras. Muestra la fecha de la última comprobación correcta sin incorporar ninguna actividad. La comunicación entre RunLab y Garmin usa HTTPS.
 
-En **VO₂ máx.** puedes consultar la evolución de las estimaciones que Garmin incluye en las actividades de carrera, expresadas en mL·kg⁻¹·min⁻¹. La vista muestra la mediana del periodo y una pendiente de regresión lineal por 30 días cuando hay al menos tres estimaciones en fechas distintas. La media móvil de tres estimaciones es opcional, y el detalle y el historial muestran los valores registrados por Garmin. Si ya tenías actividades sincronizadas, usa **Revisar histórico** para recuperar las estimaciones que Garmin devuelva para esas carreras.
+En **VO₂ máx.** puedes consultar las estimaciones del reloj Garmin asociadas a las actividades de carrera, expresadas en mL·kg⁻¹·min⁻¹. El filtro por superficie aplica a la curva, la mediana y la tendencia del periodo. La pendiente se expresa por 30 días y requiere al menos tres estimaciones con fechas que permitan calcularla. La media móvil de tres estimaciones es opcional y el historial muestra los valores registrados por Garmin. Si ya tenías actividades sincronizadas, usa **Revisar histórico** para recuperar las estimaciones disponibles.
 
-La clave introducida en la aplicación se guarda en el volumen con permisos `0600`. La copia SQLite descargable contiene el historial, las etiquetas y los objetivos. Tras restaurarla puedes volver a conectar Garmin. También puedes administrar la clave mediante `GARMIN_PERSONAL_API_KEY` en `.env` o mediante `GARMIN_PERSONAL_API_KEY_FILE` desde un montaje de solo lectura configurable en Compose. La [documentación Swagger](https://developer.garmin.com/gc-developer-program/personal/swagger-docs/) describe el filtrado, la paginación y la descarga de archivos.
+La clave introducida en la aplicación se guarda en el volumen con permisos `0600`. La copia SQLite descargable contiene el historial, las etiquetas y los objetivos. Tras restaurarla puedes volver a conectar Garmin. También puedes administrar la clave mediante `GARMIN_PERSONAL_API_KEY` en `.env`. Si prefieres guardarla en un archivo, añade un montaje de solo lectura a tu propio Compose y define `GARMIN_PERSONAL_API_KEY_FILE` con la ruta del archivo dentro del contenedor. La [documentación Swagger](https://developer.garmin.com/gc-developer-program/personal/swagger-docs/) describe el filtrado, la paginación y la descarga de archivos.
 
 **Configuración → Importar archivos** admite el CSV de Garmin Connect, FIT, TCX y ZIP con esos archivos. Exporta el CSV en kilómetros. La importación reconoce actividades repetidas por identificador Garmin y, cuando falta, por fecha y distancia. Revisa las actividades clasificadas inicialmente por su tipo de carrera. Las etiquetas **Cursa** y **Barefoot** son independientes de la superficie.
+
+El ritmo se calcula con el tiempo registrado en cada fuente. La API personal de Garmin aporta `duration`. FIT usa `total_timer_time` cuando está disponible y `total_elapsed_time` como respaldo. TCX suma el tiempo de las vueltas y CSV usa la columna de tiempo. En los TCX, RunLab agrupa los cambios de altitud con un umbral de 1 m para reducir el efecto de las pequeñas oscilaciones del sensor en el desnivel positivo.
 
 ## Inicio con Docker Compose
 
@@ -51,6 +53,8 @@ Por defecto, abre [RunLab en el Mac](http://127.0.0.1:3000). Para acceder desde 
 
 HTTP local permite el acceso con contraseña, pero la contraseña, la sesión y la clave Garmin viajan sin cifrar entre el navegador y RunLab. Úsalo en una red privada de confianza, sin reenviar el puerto desde el router. Puedes poner un proxy HTTPS local delante de RunLab para cifrar el acceso desde la red. Protege `.env` y mantén ese archivo, la clave Garmin y la base SQLite fuera de GitHub.
 
+Si usas un proxy HTTPS, configura `FORWARDED_ALLOW_IPS` con la dirección IP del proxy tal como la ve el contenedor. Con Docker Compose puedes definirla en `.env`. En Container Manager, añádela al bloque `environment` de RunLab. Configura el proxy para conservar `Host` y establecer sus propios `X-Forwarded-Proto` y `X-Forwarded-For`. Así, Uvicorn usa el esquema HTTPS y la IP del cliente que informa ese proxy de confianza para la cookie y el límite de intentos.
+
 La sincronización es manual por defecto. Configura `RUNLAB_SYNC_MINUTES=360` para repetirla cada seis horas. `RUNLAB_TIMEZONE` determina la fecha actual y convierte al horario local los archivos FIT o TCX que incluyen una fecha con desfase. Garmin Connect aporta directamente la fecha local de las actividades sincronizadas.
 
 ## Synology DS224+
@@ -64,15 +68,17 @@ El ZIP de actualización incluye una imagen `linux/amd64` para **Container Manag
 Para construir la imagen en otro equipo y cargarla en el NAS, usa estos comandos.
 
 ```sh
-docker buildx build --platform linux/amd64 --load -t runlab:0.2.1 .
-docker save runlab:0.2.1 -o runlab-0.2.1-amd64.tar
+docker buildx build --platform linux/amd64 --load -t runlab:0.2.2 .
+docker save runlab:0.2.2 -o runlab-0.2.2-amd64.tar
 ```
 
 El volumen `runlab-data` conserva la base SQLite y la clave local entre actualizaciones. Para una instalación desde el código fuente, usa el `compose.yml` del repositorio y sigue los pasos de Docker Compose anteriores.
 
+En iPhone, abre RunLab en Safari y elige **Compartir → Añadir a pantalla de inicio**. Si ya tenías un acceso directo, elimínalo y vuelve a añadirlo para actualizar el icono.
+
 ## Copias de seguridad
 
-Desde **Configuración → Copia de seguridad** puedes descargar una copia consistente de SQLite con la aplicación en marcha. El programador de tareas de DSM puede ejecutar periódicamente este comando desde el directorio del proyecto. Sustituye la ruta de destino por un directorio persistente protegido.
+Desde **Configuración → Copia de seguridad** puedes descargar una copia consistente de SQLite con la aplicación en marcha. Guarda la copia en un destino cifrado, como una carpeta compartida cifrada del NAS. El programador de tareas de DSM puede ejecutar periódicamente este comando desde el directorio del proyecto. Sustituye la ruta de destino por tu directorio persistente.
 
 ```sh
 mkdir -p /volume1/copias/runlab

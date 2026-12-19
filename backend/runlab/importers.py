@@ -13,6 +13,9 @@ from defusedxml import ElementTree
 from .store import ZONE
 
 MAX_SIZE = 64 * 1024 * 1024
+MAX_ZIP_EXPANDED_SIZE = 256 * 1024 * 1024
+ZIP_LIMIT_MESSAGE = "El contenido descomprimido excede el límite. Divide el archivo en varios ZIP."
+TCX_ELEVATION_THRESHOLD = 1.0
 RECORDS = {1000: "1 km", 1609: "1 milla", 5000: "5 km", 10000: "10 km", 21098: "Media maratón", 42195: "Maratón"}
 RUN_TYPES = {
     "running": "asfalto", "road_running": "asfalto", "street_running": "asfalto",
@@ -173,6 +176,28 @@ def fit_runs(data):
         )
 
 
+def tcx_elevation_gain(activity):
+    reference = None
+    gain = None
+    for point in activity.iterfind(".//{*}Trackpoint/{*}AltitudeMeters"):
+        if not (point.text and point.text.strip()):
+            continue
+        altitude = float(point.text)
+        if not isfinite(altitude):
+            continue
+        if reference is None:
+            reference = altitude
+            continue
+        if gain is None:
+            gain = 0.0
+        change = altitude - reference
+        # Keep the reference through small changes so gradual slopes can accumulate.
+        if abs(change) >= TCX_ELEVATION_THRESHOLD:
+            gain += max(0.0, change)
+            reference = altitude
+    return gain
+
+
 def tcx_runs(data):
     root = ElementTree.fromstring(data)
     for activity in root.findall(".//{*}Activities/{*}Activity"):
@@ -180,19 +205,15 @@ def tcx_runs(data):
             yield None
             continue
         laps = []
-        gain = None
         for lap in activity.findall("{*}Lap"):
             distance = number(lap.findtext("{*}DistanceMeters"))
             duration = number(lap.findtext("{*}TotalTimeSeconds"))
             if distance is None or duration is None:
                 continue
             laps.append({"distance": distance, "seconds": duration})
-        altitude = [float(point.text) for point in activity.findall(".//{*}Trackpoint/{*}AltitudeMeters") if point.text]
-        if len(altitude) > 1:
-            gain = sum(max(0, b - a) for a, b in zip(altitude, altitude[1:]))
         yield normalize(started=activity.findtext("{*}Id"), name="Carrera", surface="asfalto",
                         distance=sum(lap["distance"] for lap in laps), duration=sum(lap["seconds"] for lap in laps),
-                        elevation=gain, laps=laps)
+                        elevation=tcx_elevation_gain(activity), laps=laps)
 
 
 def file_runs(name, data):
@@ -204,10 +225,16 @@ def file_runs(name, data):
                        PurePosixPath(member.filename).suffix.lower() in readers]
             if not members:
                 raise ValueError("El ZIP debe incluir archivos CSV, FIT o TCX.")
-            if len(members) > 10000 or sum(item.file_size for item in members) > 256 * 1024 * 1024:
-                raise ValueError("El contenido descomprimido excede el límite. Divide el archivo en varios ZIP.")
+            remaining = MAX_ZIP_EXPANDED_SIZE
+            if len(members) > 10000 or sum(item.file_size for item in members) > remaining:
+                raise ValueError(ZIP_LIMIT_MESSAGE)
             for member in members:
-                yield from file_runs(member.filename, archive.read(member))
+                with archive.open(member) as source:
+                    contents = source.read(remaining + 1)
+                remaining -= len(contents)
+                if remaining < 0:
+                    raise ValueError(ZIP_LIMIT_MESSAGE)
+                yield from file_runs(member.filename, contents)
     elif extension in readers:
         yield from readers[extension](data)
     else:
