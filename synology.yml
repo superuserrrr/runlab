@@ -1,6 +1,6 @@
 services:
   runlab:
-    image: runlab:0.2.1
+    image: runlab:0.2.2
     pull_policy: never
     restart: unless-stopped
     ports:
